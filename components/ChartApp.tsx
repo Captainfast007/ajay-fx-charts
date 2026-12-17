@@ -4,8 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertPanel } from "@/components/AlertPanel";
 import { BodyHighlighterDialog } from "@/components/BodyHighlighterDialog";
 import { DrawingToolbar } from "@/components/drawings/DrawingToolbar";
+import { ExplorePanel } from "@/components/ExplorePanel";
 import { useDrawings } from "@/components/drawings/useDrawings";
 import { PriceChart } from "@/components/PriceChart";
+import { ProfilePanel } from "@/components/ProfilePanel";
 import { TimeframeBar } from "@/components/TimeframeBar";
 import { SymbolOptions } from "@/components/SymbolOptions";
 import { Watchlist } from "@/components/Watchlist";
@@ -57,7 +59,7 @@ type Settings = {
 };
 
 type SidePanel = "watch" | "alerts";
-type MobileTab = "watch" | "chart" | "alerts";
+type MobileTab = "watch" | "chart" | "alerts" | "explore" | "profile";
 
 const PANEL_KEY = "ajay-fx.panel";
 const WIDTH_KEY = "ajay-fx.panelWidth";
@@ -880,6 +882,16 @@ export function ChartApp() {
           checking={checking}
         />
       </aside>
+      {tab === "explore" ? (
+        <div className="screen">
+          <ExplorePanel />
+        </div>
+      ) : null}
+      {tab === "profile" ? (
+        <div className="screen">
+          <ProfilePanel webhookUrl={webhookUrl} onOpenAlerts={() => setTab("alerts")} onSignOut={() => void logout()} />
+        </div>
+      ) : null}
       <nav className="rail" aria-label="Side panels">
         <button type="button" className={panel === "watch" ? "rail-btn on" : "rail-btn"} aria-pressed={panel === "watch"} aria-label="Watchlist" title="Watchlist" onClick={() => togglePanel("watch")}>
           <WatchlistIcon />
@@ -891,7 +903,7 @@ export function ChartApp() {
       </div>
       <nav className="tabbar" role="tablist" aria-label="Sections">
         <button type="button" role="tab" className={tab === "watch" ? "tab on" : "tab"} aria-selected={tab === "watch"} onClick={() => setTab("watch")}>
-          <WatchlistIcon />
+          <BookmarkIcon />
           Watchlist
         </button>
         <button type="button" role="tab" className={tab === "chart" ? "tab on" : "tab"} aria-selected={tab === "chart"} onClick={() => setTab("chart")}>
@@ -900,7 +912,15 @@ export function ChartApp() {
         </button>
         <button type="button" role="tab" className={tab === "alerts" ? "tab on" : "tab"} aria-selected={tab === "alerts"} onClick={() => setTab("alerts")}>
           <AlertsIcon />
-          Alerts
+          Alert
+        </button>
+        <button type="button" role="tab" className={tab === "explore" ? "tab on" : "tab"} aria-selected={tab === "explore"} onClick={() => setTab("explore")}>
+          <ExploreIcon />
+          Explore
+        </button>
+        <button type="button" role="tab" className={tab === "profile" ? "tab on" : "tab"} aria-selected={tab === "profile"} onClick={() => setTab("profile")}>
+          <ProfileIcon />
+          Profile
         </button>
       </nav>
     </div>
@@ -947,7 +967,35 @@ function AlertsIcon() {
 function ChartIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-      <path d="M4 14.5V8M9 14.5V3.5M14 14.5V6.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M5.5 2v2.5M5.5 12v3M12.5 3.5V6M12.5 13v3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M3.5 4.5h4V12h-4zM10.5 6h4v7h-4z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function BookmarkIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      <path d="M4.5 2.75h9v12.5L9 12.25l-4.5 3z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function ExploreIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      <circle cx="9" cy="9" r="6.75" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="m11.75 6.25-1.6 3.9-3.9 1.6 1.6-3.9z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function ProfileIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      <circle cx="9" cy="9" r="6.75" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="9" cy="7.25" r="2.25" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M4.75 13.9c.9-1.7 2.4-2.6 4.25-2.6s3.35.9 4.25 2.6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

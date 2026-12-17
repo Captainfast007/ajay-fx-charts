@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { SymbolOptions } from "@/components/SymbolOptions";
 import { CATEGORIES, SYMBOLS, formatPair, formatPrice, getInstrument } from "@/lib/pairs";
 import { changePercent, formatPercent } from "@/lib/format";
 import type { Quote } from "@/lib/types";
@@ -44,16 +43,29 @@ export function Watchlist({
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<MenuMode>("menu");
   const [draft, setDraft] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
+  const pillsRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const bySymbol = new Map(quotes.map((quote) => [quote.symbol, quote]));
   const used = new Set(list?.symbols ?? []);
-  const available = SYMBOLS.filter((symbol) => !used.has(symbol));
   const groups = CATEGORIES.map((category) => ({
     ...category,
     symbols: (list?.symbols ?? []).filter((symbol) => getInstrument(symbol)?.category === category.id),
   })).filter((group) => group.symbols.length);
   const canDelete = lists.length > 1;
+  const needle = query.replace(/[\s/]/g, "").toLowerCase();
+  const results = SYMBOLS.filter((symbol) =>
+    `${symbol}${getInstrument(symbol)?.name ?? ""}`.replace(/[\s/]/g, "").toLowerCase().includes(needle),
+  );
+
+  useEffect(() => {
+    const strip = pillsRef.current;
+    const pill = strip?.querySelector<HTMLElement>("[aria-selected='true']");
+    if (strip && pill) strip.scrollLeft = pill.offsetLeft - (strip.clientWidth - pill.clientWidth) / 2;
+  }, [list?.id, lists.length]);
 
   useEffect(() => {
     if (!open) return;
@@ -81,83 +93,64 @@ export function Watchlist({
     });
   }
 
+  function closeSearch() {
+    setSearching(false);
+    setQuery("");
+  }
+
   return (
-    <section className="watch">
-      <div className="watch-menu" ref={menuRef}>
+    <section className="wl">
+      <div className="wl-top" ref={menuRef}>
         <button
           type="button"
-          className="watch-menu-btn"
+          className="wl-icon"
+          aria-label="Watchlist options"
           aria-haspopup="menu"
           aria-expanded={open}
           aria-controls={menuId}
           onClick={toggleMenu}
         >
-          <span>{list?.name ?? "Watchlist"}</span>
-          <Caret />
+          <MoreIcon />
         </button>
-        {open && list ? (
-          <div className="watch-drop" id={menuId} role={mode === "menu" ? "menu" : "dialog"} aria-label={mode === "delete" ? "Delete watchlist" : "Watchlists"}>
+        {editing ? (
+          <button type="button" className="wl-done" onClick={() => setEditing(false)}>
+            Done
+          </button>
+        ) : null}
+        <button type="button" className="wl-icon wl-search-btn" aria-label="Search symbols" onClick={() => { setOpen(false); setSearching(true); }}>
+          <SearchIcon />
+        </button>
+        {open ? (
+          <div className="watch-drop wl-drop" id={menuId} role={mode === "menu" ? "menu" : "dialog"} aria-label={mode === "delete" ? "Delete watchlist" : "Watchlist options"}>
             {mode === "menu" ? (
               <>
-                {lists.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="menuitem"
-                    aria-current={item.id === list.id ? "true" : undefined}
-                    className={item.id === list.id ? "item on" : "item"}
-                    onClick={() => {
-                      onSwitch(item.id);
-                      setOpen(false);
-                    }}
-                  >
-                    {item.name}
-                  </button>
-                ))}
-                <div className="watch-drop-rule" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="item"
-                  onClick={() => {
-                    setMode("create");
-                    setDraft("");
-                  }}
-                >
+                <button type="button" role="menuitem" className="item" onClick={() => { setMode("create"); setDraft(""); }}>
                   Create new list
                 </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="item"
-                  onClick={() => {
-                    setMode("rename");
-                    setDraft(list.name);
-                  }}
-                >
-                  Rename
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="item"
-                  onClick={() => {
-                    onDuplicate(list.id);
-                    setOpen(false);
-                  }}
-                >
-                  Duplicate
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="item danger"
-                  disabled={!canDelete}
-                  title={canDelete ? undefined : "Keep at least one list"}
-                  onClick={() => setMode("delete")}
-                >
-                  Delete
-                </button>
+                {list ? (
+                  <>
+                    <button type="button" role="menuitem" className="item" onClick={() => { setMode("rename"); setDraft(list.name); }}>
+                      Rename
+                    </button>
+                    <button type="button" role="menuitem" className="item" onClick={() => { onDuplicate(list.id); setOpen(false); }}>
+                      Duplicate
+                    </button>
+                    <button type="button" role="menuitem" className="item" disabled={!list.symbols.length} onClick={() => { setEditing(true); setOpen(false); }}>
+                      Remove symbols
+                    </button>
+                    <div className="watch-drop-rule" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="item danger"
+                      disabled={!canDelete}
+                      title={canDelete ? undefined : "Keep at least one list"}
+                      onClick={() => setMode("delete")}
+                    >
+                      Delete
+                    </button>
+                  </>
+                ) : null}
               </>
             ) : null}
             {mode === "create" || mode === "rename" ? (
@@ -168,7 +161,7 @@ export function Watchlist({
                   const name = draft.trim().replace(/\s+/g, " ");
                   if (!name) return;
                   if (mode === "create") onCreate(name);
-                  else onRename(list.id, name);
+                  else if (list) onRename(list.id, name);
                   setOpen(false);
                 }}
               >
@@ -188,20 +181,13 @@ export function Watchlist({
                 </button>
               </form>
             ) : null}
-            {mode === "delete" ? (
+            {mode === "delete" && list ? (
               <div className="watch-confirm">
                 <p>
                   Delete <b>{list.name}</b>? Alerts stay. This only removes the list.
                 </p>
                 <div className="watch-form">
-                  <button
-                    type="button"
-                    className="danger-btn"
-                    onClick={() => {
-                      onDelete(list.id);
-                      setOpen(false);
-                    }}
-                  >
+                  <button type="button" className="danger-btn" onClick={() => { onDelete(list.id); setOpen(false); }}>
                     Delete
                   </button>
                   <button type="button" className="ghost" onClick={() => setMode("menu")}>
@@ -213,59 +199,124 @@ export function Watchlist({
           </div>
         ) : null}
       </div>
-      <div className="watch-cols" aria-hidden="true">
-        <span>Symbol</span>
-        <span>Last</span>
-        <span>Chg</span>
+
+      <div className="wl-pills" role="tablist" aria-label="Watchlists" ref={pillsRef}>
+        {lists.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={item.id === list?.id}
+            className={item.id === list?.id ? "wl-pill on" : "wl-pill"}
+            onClick={() => {
+              onSwitch(item.id);
+              setEditing(false);
+            }}
+          >
+            {item.name}
+          </button>
+        ))}
       </div>
-      <div className="watch-list">
+
+      <div className="wl-list">
         {!ready ? <p className="watch-empty">Loading watchlists…</p> : null}
-        {ready && list && list.symbols.length === 0 ? <p className="watch-empty">This list is empty.</p> : null}
+        {ready && list && list.symbols.length === 0 ? <p className="watch-empty">This list is empty. Tap search to add symbols.</p> : null}
         {groups.map((group) => (
           <div key={group.id}>
-            <div className="watch-cat">{group.label}</div>
+            <div className="wl-cat">{group.label}</div>
             {group.symbols.map((symbol) => {
               const quote = bySymbol.get(symbol);
               const change = quote ? changePercent(quote.price, quote.previousClose) : null;
               return (
-                <div key={symbol} className={symbol === active ? "pair on" : "pair"}>
-                  <button type="button" className="pair-main" onClick={() => onSelect(symbol)}>
-                    <span>{formatPair(symbol)}</span>
-                    <small>{quote ? formatPrice(symbol, quote.price) : "—"}</small>
-                    <b className={change == null ? "" : change >= 0 ? "up" : "down"}>{formatPercent(change)}</b>
+                <div key={symbol} className={symbol === active ? "wl-row on" : "wl-row"}>
+                  <button type="button" className="wl-main" onClick={() => onSelect(symbol)}>
+                    <Badge symbol={symbol} />
+                    <SymbolName symbol={symbol} />
+                    <span className="wl-quote">
+                      <b>{quote ? formatPrice(symbol, quote.price) : "—"}</b>
+                      <small className={change == null ? "" : change >= 0 ? "up" : "down"}>{formatPercent(change)}</small>
+                    </span>
                   </button>
-                  <button type="button" className="pair-remove" aria-label={`Remove ${formatPair(symbol)}`} onClick={() => onRemove(symbol)}>
-                    ×
-                  </button>
+                  {editing ? (
+                    <button type="button" className="wl-side down" aria-label={`Remove ${formatPair(symbol)}`} onClick={() => onRemove(symbol)}>
+                      ×
+                    </button>
+                  ) : null}
                 </div>
               );
             })}
           </div>
         ))}
       </div>
-      {list ? (
-        <label className="watch-add">
-          <select
-            aria-label="Add symbol"
-            value=""
-            disabled={available.length === 0}
-            onChange={(event) => {
-              if (event.target.value) onAdd(event.target.value);
-            }}
-          >
-            <option value="">{available.length === 0 ? "All symbols added" : "Add symbol"}</option>
-            <SymbolOptions symbols={available} />
-          </select>
-        </label>
+
+      {searching ? (
+        <div className="wl-search" role="dialog" aria-label="Search symbols" onKeyDown={(event) => { if (event.key === "Escape") closeSearch(); }}>
+          <div className="wl-search-bar">
+            <input type="search" aria-label="Search symbols" placeholder="Search symbol" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} />
+            <button type="button" className="wl-done" onClick={closeSearch}>
+              Cancel
+            </button>
+          </div>
+          <div className="wl-list">
+            {results.length === 0 ? <p className="watch-empty">No matching symbols.</p> : null}
+            {results.map((symbol) => {
+              const added = used.has(symbol);
+              return (
+                <div key={symbol} className="wl-row">
+                  <button type="button" className="wl-main" onClick={() => { closeSearch(); onSelect(symbol); }}>
+                    <Badge symbol={symbol} />
+                    <SymbolName symbol={symbol} />
+                  </button>
+                  <button
+                    type="button"
+                    className={added ? "wl-side up" : "wl-side"}
+                    disabled={!list}
+                    aria-label={`${added ? "Remove" : "Add"} ${formatPair(symbol)}`}
+                    onClick={() => (added ? onRemove(symbol) : onAdd(symbol))}
+                  >
+                    {added ? "✓" : "+"}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       ) : null}
     </section>
   );
 }
 
-function Caret() {
+function Badge({ symbol }: { symbol: string }) {
+  const length = getInstrument(symbol)?.category === "forex" ? 2 : 1;
   return (
-    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-      <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    <span className="wl-badge" aria-hidden="true">
+      {symbol.slice(0, length)}
+    </span>
+  );
+}
+
+function SymbolName({ symbol }: { symbol: string }) {
+  return (
+    <span className="wl-name">
+      <b>{formatPair(symbol)}</b>
+      <small>{getInstrument(symbol)?.name}</small>
+    </span>
+  );
+}
+
+function MoreIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+      <path d="M5 11h.01M11 11h.01M17 11h.01" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+      <circle cx="9.5" cy="9.5" r="6" fill="none" stroke="currentColor" strokeWidth="1.7" />
+      <path d="m14 14 4.5 4.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
     </svg>
   );
 }
