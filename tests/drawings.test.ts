@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSqliteStore } from "@/lib/db/sqlite";
-import { distanceToSegment, hitTestDrawings, interpolateTimeX, magnetPrice, rayEnd, timeAtX } from "@/lib/drawings/geometry";
-import { chartPanLocked } from "@/components/drawings/interaction";
+import { distanceToSegment, hitTestDrawings, hitsAlertLine, interpolateTimeX, magnetPrice, nearestAlertLine, rayEnd, timeAtX } from "@/lib/drawings/geometry";
+import { chartPanLocked, pickChartTarget, shouldLockChart } from "@/components/drawings/interaction";
 import { fibPrice, parseDrawingBody, type Drawing } from "@/lib/drawings/model";
 import type { Candle } from "@/lib/types";
 
@@ -94,6 +94,49 @@ describe("drawing geometry", () => {
     expect(chartPanLocked("trend", null)).toBe(true);
     expect(chartPanLocked("hline", null)).toBe(true);
     expect(chartPanLocked("fib", 1)).toBe(true);
+  });
+
+  it("locks the chart on the first press of an unselected drawing, handle, or flag", () => {
+    expect(shouldLockChart({ tool: "cursor", selectedId: null, hit: false, gesture: false })).toBe(false);
+    expect(shouldLockChart({ tool: "cursor", selectedId: null, hit: true, gesture: false })).toBe(true);
+    expect(shouldLockChart({ tool: "cursor", selectedId: null, hit: false, gesture: true })).toBe(true);
+    expect(shouldLockChart({ tool: "cursor", selectedId: 4, hit: false, gesture: false })).toBe(true);
+    expect(shouldLockChart({ tool: "ray", selectedId: null, hit: false, gesture: false })).toBe(true);
+  });
+
+  it("prefers a price-scale flag over the line behind it, and a drawing in the pane otherwise", () => {
+    const body = { id: 7, handle: "body" as const };
+    expect(pickChartTarget({ drawing: body, flagId: 3, onPriceScale: true })).toEqual({ kind: "flag", id: 3 });
+    expect(pickChartTarget({ drawing: body, flagId: 3, onPriceScale: false })).toEqual({ kind: "drawing", id: 7, handle: "body" });
+    expect(pickChartTarget({ drawing: { id: 7, handle: 1 }, flagId: null, onPriceScale: true })).toEqual({
+      kind: "drawing",
+      id: 7,
+      handle: 1,
+    });
+    expect(pickChartTarget({ drawing: null, flagId: null, onPriceScale: false })).toBeNull();
+  });
+
+  it("hits a trend handle, a text label, and a price flag without grabbing empty space", () => {
+    const project = (point: { time: number; price: number }) => ({ x: point.time, y: point.price });
+    const trend = drawing({
+      id: 4,
+      kind: "trend",
+      points: [
+        { time: 0, price: 0 },
+        { time: 100, price: 0 },
+      ],
+    });
+    expect(hitTestDrawings([trend], project, 2, 1, 200, 100)?.handle).toBe(0);
+    expect(hitTestDrawings([trend], project, 50, 0, 200, 100)?.handle).toBe("body");
+    const text = drawing({ id: 5, kind: "text", text: "AB", points: [{ time: 10, price: 40 }] });
+    expect(hitTestDrawings([text], project, 30, 32, 200, 100)?.handle).toBe("body");
+    expect(hitTestDrawings([text], project, 70, 32, 200, 100)).toBeNull();
+
+    expect(hitsAlertLine(40, 100, 100, 200, 60, 8, 12)).toBe(true);
+    expect(hitsAlertLine(40, 112, 100, 200, 60, 8, 12)).toBe(false);
+    expect(hitsAlertLine(220, 112, 100, 200, 60, 8, 12)).toBe(true);
+    expect(hitsAlertLine(220, 130, 100, 200, 60, 8, 12)).toBe(false);
+    expect(nearestAlertLine([{ id: 1, y: 100 }, { id: 2, y: 140 }], 220, 112, 200, 60, 8, 12)).toBe(1);
   });
 
   it("snaps to the nearest OHLC within the pixel threshold", () => {
