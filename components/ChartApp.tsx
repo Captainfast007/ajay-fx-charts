@@ -1,0 +1,984 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertPanel } from "@/components/AlertPanel";
+import { BodyHighlighterDialog } from "@/components/BodyHighlighterDialog";
+import { DrawingToolbar } from "@/components/drawings/DrawingToolbar";
+import { useDrawings } from "@/components/drawings/useDrawings";
+import { PriceChart } from "@/components/PriceChart";
+import { TimeframeBar } from "@/components/TimeframeBar";
+import { SymbolOptions } from "@/components/SymbolOptions";
+import { Watchlist } from "@/components/Watchlist";
+import {
+  chartKey,
+  recallChart,
+  recallChartPersistent,
+  recallQuotes,
+  recallQuotesPersistent,
+  rememberChart,
+  rememberQuotes,
+  type ChartSnapshot,
+} from "@/lib/chartMemory";
+import { changePercent, formatIst, formatIstClock, formatPercent } from "@/lib/format";
+import { indicatorSeries } from "@/lib/indicators";
+import { mergeCandles } from "@/lib/mergeCandles";
+import { SYMBOLS, formatPair, formatPrice, getInstrument, normalizePair } from "@/lib/pairs";
+import {
+  DEFAULT_FAVOURITES,
+  DEFAULT_INDICATORS,
+  type Alert,
+  type AlertEvent,
+  type Alignment,
+  type Candle,
+  type Direction,
+  type IndicatorPrefs,
+  type Quote,
+  type RepeatMode,
+} from "@/lib/types";
+import type { Watchlist as WatchlistRecord } from "@/lib/watchlists";
+
+type CandlePage = {
+  candles: Candle[];
+  hasMore: boolean;
+  provider: string;
+  alignment: Alignment;
+  source: string;
+  baseInterval: string;
+  warning?: string;
+  error?: string;
+};
+
+type Settings = {
+  favourites: string[];
+  lastSymbol: string;
+  lastInterval: string;
+  indicators: IndicatorPrefs;
+  webhookUrl: string;
+};
+
+type SidePanel = "watch" | "alerts";
+type MobileTab = "watch" | "chart" | "alerts";
+
+const PANEL_KEY = "ajay-fx.panel";
+const WIDTH_KEY = "ajay-fx.panelWidth";
+const LIST_KEY = "ajay-fx.watchlist";
+const DOCK_MIN = 240;
+const DOCK_MAX = 560;
+
+function clampDockWidth(value: number): number {
+  const room = typeof window === "undefined" ? DOCK_MAX : Math.max(DOCK_MIN, window.innerWidth - 400);
+  return Math.round(Math.min(DOCK_MAX, room, Math.max(DOCK_MIN, value)));
+}
+
+export function ChartApp() {
+  const [ready, setReady] = useState(false);
+  const [symbol, setSymbol] = useState("EURUSD");
+  const [interval, setInterval] = useState("1h");
+  const [favourites, setFavourites] = useState<string[]>(DEFAULT_FAVOURITES);
+  const [indicators, setIndicators] = useState<IndicatorPrefs>(DEFAULT_INDICATORS);
+  const [bodyOpen, setBodyOpen] = useState(false);
+  const [webhookUrl, setWebhookUrl] = useState("");
+  const [quotes, setQuotes] = useState<Quote[]>(() => recallQuotes());
+  const [candles, setCandles] = useState<Candle[]>([]);
+  const [loadedKey, setLoadedKey] = useState("");
+  const [page, setPage] = useState<Pick<CandlePage, "provider" | "alignment" | "source" | "baseInterval">>({
+    provider: "",
+    alignment: "utc-epoch",
+    source: "",
+    baseInterval: "",
+  });
+  const [hasMore, setHasMore] = useState(true);
+  const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [events, setEvents] = useState<AlertEvent[]>([]);
+  const [crosshair, setCrosshair] = useState<Candle | null>(null);
+  const [error, setError] = useState("");
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [price, setPrice] = useState("");
+  const [direction, setDirection] = useState<Direction>("up");
+  const [repeatMode, setRepeatMode] = useState<RepeatMode>("once");
+  const [placeArmed, setPlaceArmed] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [clock, setClock] = useState("");
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
+  const [pseudoFs, setPseudoFs] = useState(false);
+  const [nativeFs, setNativeFs] = useState(false);
+  const [panel, setPanel] = useState<SidePanel | null>(null);
+  const [dockWidth, setDockWidth] = useState(320);
+  const [tab, setTab] = useState<MobileTab>("chart");
+  const [lists, setLists] = useState<WatchlistRecord[]>([]);
+  const [activeListId, setActiveListId] = useState<number | null>(null);
+  const [listsReady, setListsReady] = useState(false);
+  const activeListIdRef = useRef<number | null>(null);
+  const listsRef = useRef<WatchlistRecord[]>([]);
+  const writeChain = useRef(Promise.resolve());
+  const stageRef = useRef<HTMLElement>(null);
+  const deskRef = useRef<HTMLDivElement>(null);
+  const dockWidthRef = useRef(320);
+  const resizing = useRef(false);
+  const loadingOlder = useRef(false);
+  const seenEvents = useRef(new Set<number>());
+  const hydrated = useRef(false);
+
+  const loadCandles = useCallback(async (nextSymbol: string, nextInterval: string, before?: number, after?: number) => {
+    const params = new URLSearchParams({ symbol: nextSymbol, interval: nextInterval });
+    if (before != null) params.set("before", String(before));
+    if (after != null) params.set("after", String(after));
+    const response = await fetch(`/api/candles?${params}`);
+    const body = (await response.json()) as CandlePage;
+    if (!response.ok) throw new Error(body.error || "Could not load candles.");
+    return body;
+  }, []);
+
+  const refreshQuotes = useCallback(async (focus: string) => {
+    const response = await fetch(`/api/quotes?focus=${focus}`);
+    const body = (await response.json()) as { quotes?: Quote[]; error?: string };
+    if (body.quotes) {
+      rememberQuotes(body.quotes);
+      setQuotes(recallQuotes());
+    }
+  }, []);
+
+  const refreshAlerts = useCallback(async () => {
+    const response = await fetch("/api/alerts");
+    const body = (await response.json()) as { alerts: Alert[] };
+    setAlerts(body.alerts || []);
+  }, []);
+
+  const refreshEvents = useCallback(async (notify: boolean) => {
+    const response = await fetch("/api/alerts/fired");
+    const body = (await response.json()) as { events: AlertEvent[] };
+    const events = body.events || [];
+    setEvents(events);
+    if (!notify || typeof Notification === "undefined" || Notification.permission !== "granted") {
+      for (const event of events) seenEvents.current.add(event.id);
+      return;
+    }
+    for (const event of events) {
+      if (seenEvents.current.has(event.id)) continue;
+      seenEvents.current.add(event.id);
+      new Notification(`${formatPair(event.symbol)} crossed ${event.direction}`, {
+        body: `${formatPrice(event.symbol, event.level)} · last ${formatPrice(event.symbol, event.price)}`,
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const response = await fetch("/api/settings");
+      const settings = (await response.json()) as Settings;
+      if (cancelled) return;
+      const fromNotification = normalizePair(new URLSearchParams(window.location.search).get("symbol") || "");
+      setSymbol(fromNotification || settings.lastSymbol || "EURUSD");
+      setInterval(settings.lastInterval || "1h");
+      setFavourites(settings.favourites?.length ? settings.favourites : DEFAULT_FAVOURITES);
+      setIndicators(settings.indicators || DEFAULT_INDICATORS);
+      setWebhookUrl(settings.webhookUrl || "");
+      setReady(true);
+      hydrated.current = true;
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    void recallQuotesPersistent().then((saved) => {
+      if (saved.length) setQuotes((current) => (current.length ? current : saved));
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const key = chartKey(symbol, interval);
+    let cancelled = false;
+    setError("");
+    const cached = recallChart(key);
+    if (cached) {
+      showSnapshot(cached);
+    } else {
+      setLoadedKey(key);
+      setCandles([]);
+      setHasMore(true);
+    }
+    (async () => {
+      let known = cached ?? (await recallChartPersistent(key));
+      if (cancelled) return;
+      if (known && !cached) showSnapshot(known);
+      try {
+        const last = known?.candles.at(-1)?.time;
+        const next = last != null ? await loadCandles(symbol, interval, undefined, last) : await loadCandles(symbol, interval);
+        if (cancelled) return;
+        const snapshot: ChartSnapshot = {
+          candles: known ? mergeCandles(known.candles, next.candles) : next.candles,
+          hasMore: known ? known.hasMore : next.hasMore,
+          provider: next.provider,
+          alignment: next.alignment,
+          source: next.source,
+          baseInterval: next.baseInterval,
+          updatedAt: Date.now(),
+        };
+        rememberChart(key, snapshot);
+        showSnapshot(snapshot);
+        if (next.warning) setError(next.warning);
+      } catch (err) {
+        if (!cancelled && !known) setError(err instanceof Error ? err.message : "Could not load candles.");
+      }
+    })();
+    void refreshQuotes(symbol);
+    return () => {
+      cancelled = true;
+    };
+
+    function showSnapshot(snapshot: ChartSnapshot) {
+      setLoadedKey(key);
+      setCandles(snapshot.candles);
+      setHasMore(snapshot.hasMore);
+      setPage(snapshot);
+      setUpdatedAt(snapshot.updatedAt);
+    }
+  }, [ready, symbol, interval, loadCandles, refreshQuotes]);
+
+  useEffect(() => {
+    if (!ready) return;
+    void refreshAlerts();
+    void refreshEvents(false);
+  }, [ready, refreshAlerts, refreshEvents]);
+
+  useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch("/api/watchlists");
+        const body = (await response.json()) as { lists?: WatchlistRecord[]; error?: string };
+        if (cancelled) return;
+        if (!response.ok) throw new Error(body.error || "Could not load watchlists.");
+        const saved = Number(localStorage.getItem(LIST_KEY));
+        applyLists(body.lists ?? [], Number.isInteger(saved) && saved > 0 ? saved : null);
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Could not load watchlists.");
+      } finally {
+        if (!cancelled) setListsReady(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [ready]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const id = window.setInterval(() => {
+      void refreshQuotes(symbol);
+      void refreshEvents(true);
+      void loadCandles(symbol, interval, undefined, recallChart(chartKey(symbol, interval))?.candles.at(-1)?.time)
+        .then((next) => {
+          const key = chartKey(symbol, interval);
+          const previous = recallChart(key);
+          const snapshot: ChartSnapshot = {
+            candles: mergeCandles(previous?.candles ?? [], next.candles),
+            hasMore: previous?.hasMore ?? next.hasMore,
+            provider: next.provider || previous?.provider || "",
+            alignment: next.alignment || previous?.alignment || "utc-epoch",
+            source: next.source || previous?.source || "",
+            baseInterval: next.baseInterval || previous?.baseInterval || "",
+            updatedAt: Date.now(),
+          };
+          rememberChart(key, snapshot);
+          setCandles(snapshot.candles);
+          setPage(snapshot);
+          setUpdatedAt(snapshot.updatedAt);
+        })
+        .catch(() => undefined);
+    }, 30_000);
+    return () => window.clearInterval(id);
+  }, [ready, symbol, interval, loadCandles, refreshQuotes, refreshEvents]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setClock(formatIstClock()), 1000);
+    setClock(formatIstClock());
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const saved = localStorage.getItem(PANEL_KEY);
+    if (saved === "watch" || saved === "alerts") setPanel(saved);
+    const savedWidth = Number(localStorage.getItem(WIDTH_KEY));
+    if (Number.isFinite(savedWidth) && savedWidth > 0) {
+      const next = clampDockWidth(savedWidth);
+      dockWidthRef.current = next;
+      setDockWidth(next);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (resizing.current) return;
+    deskRef.current?.style.setProperty("--dock-w", `${dockWidth}px`);
+  }, [dockWidth]);
+
+  useEffect(() => {
+    const onResize = () => {
+      if (resizing.current) return;
+      const next = clampDockWidth(dockWidthRef.current);
+      if (next === dockWidthRef.current) return;
+      dockWidthRef.current = next;
+      setDockWidth(next);
+      localStorage.setItem(WIDTH_KEY, String(next));
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated.current) return;
+    const handle = window.setTimeout(() => {
+      void fetch("/api/settings", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ favourites, lastSymbol: symbol, lastInterval: interval, indicators }),
+      });
+    }, 400);
+    return () => window.clearTimeout(handle);
+  }, [favourites, symbol, interval, indicators]);
+
+  const loadOlder = useCallback(() => {
+    const series = recallChart(chartKey(symbol, interval));
+    if (!series?.hasMore || loadingOlder.current || series.candles.length === 0) return;
+    loadingOlder.current = true;
+    setLoadingHistory(true);
+    const before = series.candles[0].time;
+    void loadCandles(symbol, interval, before)
+      .then((next) => {
+        const key = chartKey(symbol, interval);
+        const previous = recallChart(key);
+        const merged = mergeCandles(next.candles, previous?.candles ?? []);
+        const hasMoreNext = merged.length === (previous?.candles.length ?? 0) ? false : next.hasMore;
+        rememberChart(key, {
+          candles: merged,
+          hasMore: hasMoreNext,
+          provider: next.provider || previous?.provider || "",
+          alignment: next.alignment || previous?.alignment || "utc-epoch",
+          source: next.source || previous?.source || "",
+          baseInterval: next.baseInterval || previous?.baseInterval || "",
+          updatedAt: Date.now(),
+        });
+        setLoadedKey(key);
+        setCandles(merged);
+        setHasMore(hasMoreNext);
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not load older candles."))
+      .finally(() => {
+        loadingOlder.current = false;
+        setLoadingHistory(false);
+      });
+  }, [interval, loadCandles, symbol]);
+
+  useEffect(() => {
+    if (!ready || candles.length === 0) return;
+    let cancelled = false;
+    let timer = 0;
+    const pending = SYMBOLS.filter((pair) => pair !== symbol);
+    let index = 0;
+    const step = () => {
+      if (cancelled || index >= pending.length) return;
+      const pair = pending[index];
+      index += 1;
+      const key = chartKey(pair, interval);
+      const hit = recallChart(key);
+      if (hit && Date.now() - hit.updatedAt < 45_000) {
+        timer = window.setTimeout(step, 250);
+        return;
+      }
+      const after = hit?.candles.at(-1)?.time;
+      void loadCandles(pair, interval, undefined, after)
+        .then((next) => {
+          if (cancelled) return;
+          const latest = recallChart(key) ?? hit;
+          rememberChart(key, {
+            candles: latest ? mergeCandles(latest.candles, next.candles) : next.candles,
+            hasMore: latest ? latest.hasMore : next.hasMore,
+            provider: next.provider,
+            alignment: next.alignment,
+            source: next.source,
+            baseInterval: next.baseInterval,
+            updatedAt: Date.now(),
+          });
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (!cancelled) timer = window.setTimeout(step, 1500);
+        });
+    };
+    timer = window.setTimeout(step, 1000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [ready, symbol, interval, candles.length > 0, loadCandles]);
+
+  const viewKey = chartKey(symbol, interval);
+  const painted = loadedKey === viewKey ? candles : (recallChart(viewKey)?.candles ?? []);
+
+  const lines = useMemo(() => indicatorSeries(painted, {
+    sma: indicators.sma ? indicators.smaLength : undefined,
+    ema: indicators.ema ? indicators.emaLength : undefined,
+    rsi: indicators.rsi ? indicators.rsiLength : undefined,
+  }), [painted, indicators]);
+
+  const instrument = getInstrument(symbol);
+  const quote = quotes.find((item) => item.symbol === symbol);
+  const last = painted[painted.length - 1];
+  const shown = crosshair ?? last ?? null;
+  const change = quote ? changePercent(quote.price, quote.previousClose) : null;
+  const showVolume = painted.some((candle) => candle.volume != null && candle.volume > 0);
+
+  async function createAlertAt(level: number) {
+    if (!(level > 0)) return;
+    setError("");
+    const response = await fetch("/api/alerts", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ symbol, price: level, direction: "either", repeatMode: "once" }),
+    });
+    const body = (await response.json()) as { error?: string };
+    if (!response.ok) {
+      setError(body.error || "Could not create the alert.");
+      return;
+    }
+    await refreshAlerts();
+  }
+
+  const drawings = useDrawings(symbol, createAlertAt);
+
+  async function createAlert() {
+    const level = Number(price);
+    if (!(level > 0)) {
+      setError("Type a price, or place it on the chart.");
+      return;
+    }
+    setError("");
+    const response = await fetch("/api/alerts", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ symbol, price: level, direction, repeatMode }),
+    });
+    const body = (await response.json()) as { error?: string };
+    if (!response.ok) {
+      setError(body.error || "Could not create the alert.");
+      return;
+    }
+    setPlaceArmed(false);
+    await refreshAlerts();
+  }
+
+  async function updateAlert(id: number, patch: Partial<Alert>) {
+    setAlerts((current) => current.map((alert) => (alert.id === id ? { ...alert, ...patch } : alert)));
+    const response = await fetch(`/api/alerts/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    if (!response.ok) await refreshAlerts();
+  }
+
+  async function saveWebhook(url: string) {
+    setWebhookUrl(url);
+    const response = await fetch("/api/settings", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ webhookUrl: url }),
+    });
+    const body = (await response.json()) as { error?: string };
+    if (!response.ok) setError(body.error || "Could not save the webhook.");
+  }
+
+  async function checkNow() {
+    setChecking(true);
+    const response = await fetch("/api/alerts/evaluate", { method: "POST" });
+    setChecking(false);
+    if (!response.ok) {
+      setError("Alert check failed.");
+      return;
+    }
+    await refreshAlerts();
+    await refreshEvents(true);
+  }
+
+  async function logout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    window.location.href = "/login";
+  }
+
+  const fullscreen = nativeFs || pseudoFs;
+
+  useEffect(() => {
+    const sync = () => {
+      const stage = stageRef.current;
+      const active = document.fullscreenElement === stage || webkitFullscreenElement() === stage;
+      setNativeFs(Boolean(active));
+    };
+    document.addEventListener("fullscreenchange", sync);
+    document.addEventListener("webkitfullscreenchange", sync);
+    return () => {
+      document.removeEventListener("fullscreenchange", sync);
+      document.removeEventListener("webkitfullscreenchange", sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!pseudoFs) return;
+    document.body.classList.add("chart-fs-lock");
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPseudoFs(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.classList.remove("chart-fs-lock");
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [pseudoFs]);
+
+  async function toggleFullscreen() {
+    const stage = stageRef.current;
+    if (!stage) return;
+    if (fullscreen) {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      const webkitExit = (document as Document & { webkitExitFullscreen?: () => void }).webkitExitFullscreen;
+      webkitExit?.();
+      setPseudoFs(false);
+      return;
+    }
+    const ios = isIos();
+    const request =
+      stage.requestFullscreen?.bind(stage) ||
+      (stage as HTMLElement & { webkitRequestFullscreen?: () => void | Promise<void> }).webkitRequestFullscreen?.bind(stage);
+    if (!ios && request) {
+      try {
+        await request();
+        return;
+      } catch {
+        setPseudoFs(true);
+        return;
+      }
+    }
+    setPseudoFs(true);
+  }
+
+  function selectSymbol(next: string) {
+    setSymbol(next);
+    if (window.matchMedia("(max-width: 767px)").matches) setTab("chart");
+  }
+
+  function rememberList(id: number) {
+    activeListIdRef.current = id;
+    setActiveListId(id);
+    localStorage.setItem(LIST_KEY, String(id));
+  }
+
+  function applyLists(next: WatchlistRecord[], prefer: number | null) {
+    listsRef.current = next;
+    setLists(next);
+    const pick = next.find((list) => list.id === prefer) ?? next[0];
+    if (pick) rememberList(pick.id);
+  }
+
+  function enqueueListWrite(task: () => Promise<void>) {
+    writeChain.current = writeChain.current.then(task, task);
+  }
+
+  async function writeList(url: string, method: string, payload?: Record<string, unknown>) {
+    const response = await fetch(url, {
+      method,
+      headers: payload ? { "content-type": "application/json" } : undefined,
+      body: payload ? JSON.stringify(payload) : undefined,
+    });
+    const body = (await response.json().catch(() => null)) as { lists?: WatchlistRecord[]; list?: WatchlistRecord; error?: string } | null;
+    if (!response.ok || !body) {
+      setError(body?.error || "Could not update the watchlist.");
+      return;
+    }
+    applyLists(body.lists ?? [], body.list?.id ?? activeListIdRef.current);
+  }
+
+  function addSymbol(symbol: string) {
+    enqueueListWrite(async () => {
+      const list = listsRef.current.find((item) => item.id === activeListIdRef.current);
+      if (!list || list.symbols.includes(symbol)) return;
+      await writeList(`/api/watchlists/${list.id}`, "PATCH", { symbols: [...list.symbols, symbol] });
+    });
+  }
+
+  function removeSymbol(symbol: string) {
+    enqueueListWrite(async () => {
+      const list = listsRef.current.find((item) => item.id === activeListIdRef.current);
+      if (!list) return;
+      await writeList(`/api/watchlists/${list.id}`, "PATCH", { symbols: list.symbols.filter((item) => item !== symbol) });
+    });
+  }
+
+  function togglePanel(next: SidePanel) {
+    setPanel((current) => {
+      const value = current === next ? null : next;
+      localStorage.setItem(PANEL_KEY, value ?? "");
+      return value;
+    });
+  }
+
+  function startResize(event: React.PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const handle = event.currentTarget;
+    const desk = deskRef.current;
+    if (!desk) return;
+    const startX = event.clientX;
+    const startW = dockWidthRef.current;
+    resizing.current = true;
+    handle.setPointerCapture(event.pointerId);
+    document.body.classList.add("is-resizing");
+    const apply = (clientX: number) => {
+      const next = clampDockWidth(startW + startX - clientX);
+      dockWidthRef.current = next;
+      desk.style.setProperty("--dock-w", `${next}px`);
+    };
+    const move = (ev: PointerEvent) => apply(ev.clientX);
+    const finish = (ev: PointerEvent) => {
+      apply(ev.clientX);
+      resizing.current = false;
+      document.body.classList.remove("is-resizing");
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", finish);
+      handle.removeEventListener("pointercancel", finish);
+      const next = dockWidthRef.current;
+      setDockWidth(next);
+      localStorage.setItem(WIDTH_KEY, String(next));
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", finish);
+    handle.addEventListener("pointercancel", finish);
+  }
+
+  const alignment =
+    page.alignment === "forex-day"
+      ? "Forex day opens 17:00 New York"
+      : page.alignment === "forex-week"
+        ? "Forex week opens Sunday 17:00 New York"
+        : "UTC buckets";
+
+  return (
+    <div ref={deskRef} className="desk" data-panel={panel ?? "none"} data-tab={tab}>
+      <header className="topbar">
+        <div className="brand">
+          <strong>AJAY FX</strong>
+          <span>IST desk</span>
+        </div>
+        <div className="hero">
+          <em>{formatPair(symbol)}</em>
+          {instrument && instrument.category !== "forex" ? <span className="muted hero-name">{instrument.name}</span> : null}
+          <b>{quote ? formatPrice(symbol, quote.price) : last ? formatPrice(symbol, last.close) : "—"}</b>
+          <span className={change == null ? "muted" : change >= 0 ? "up" : "down"}>{formatPercent(change)}</span>
+        </div>
+        <span className="clock">{clock}</span>
+        <button type="button" className="ghost signout" onClick={() => void logout()}>
+          Sign out
+        </button>
+      </header>
+      <div className="workspace">
+      <main ref={stageRef} className={pseudoFs ? "stage pseudo-fs" : "stage"}>
+        <div className="toolbar">
+          <select className="pair-jump" aria-label="Symbol" value={symbol} onChange={(event) => setSymbol(event.target.value)}>
+            <SymbolOptions symbols={SYMBOLS} />
+          </select>
+          <div className="tf-scroll">
+            <TimeframeBar favourites={favourites} active={interval} onSelect={setInterval} onChange={setFavourites} />
+          </div>
+          <div className="ind-row">
+          <label className="check">
+            <input type="checkbox" checked={indicators.sma} onChange={(event) => setIndicators({ ...indicators, sma: event.target.checked })} />
+            SMA
+            <input
+              type="number"
+              min={2}
+              max={500}
+              value={indicators.smaLength}
+              onChange={(event) => setIndicators({ ...indicators, smaLength: clampLength(event.target.value, indicators.smaLength) })}
+            />
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={indicators.ema} onChange={(event) => setIndicators({ ...indicators, ema: event.target.checked })} />
+            EMA
+            <input
+              type="number"
+              min={2}
+              max={500}
+              value={indicators.emaLength}
+              onChange={(event) => setIndicators({ ...indicators, emaLength: clampLength(event.target.value, indicators.emaLength) })}
+            />
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={indicators.rsi} onChange={(event) => setIndicators({ ...indicators, rsi: event.target.checked })} />
+            RSI
+            <input
+              type="number"
+              min={2}
+              max={500}
+              value={indicators.rsiLength}
+              onChange={(event) => setIndicators({ ...indicators, rsiLength: clampLength(event.target.value, indicators.rsiLength) })}
+            />
+          </label>
+          <span className="check">
+            <label>
+              <input
+                type="checkbox"
+                checked={indicators.body.enabled}
+                onChange={(event) => setIndicators({ ...indicators, body: { ...indicators.body, enabled: event.target.checked } })}
+              />
+              Body %
+            </label>
+            <button type="button" className="ghost icon-mini" aria-label="Body % settings" onClick={() => setBodyOpen(true)}>
+              Set
+            </button>
+          </span>
+          </div>
+        </div>
+        <div className="readout">
+          {shown ? (
+            <>
+              <span>{formatIst(shown.time)}</span>
+              <span>O <strong>{formatPrice(symbol, shown.open)}</strong></span>
+              <span>H <strong>{formatPrice(symbol, shown.high)}</strong></span>
+              <span>L <strong>{formatPrice(symbol, shown.low)}</strong></span>
+              <span>C <strong>{formatPrice(symbol, shown.close)}</strong></span>
+              {showVolume && shown.volume != null ? <span>V <strong>{shown.volume}</strong></span> : null}
+            </>
+          ) : (
+            <span>Loading {formatPair(symbol)} {interval}…</span>
+          )}
+          <span className="hint">
+            {alignment} · times in IST
+            {instrument && instrument.category !== "forex" ? ` · ${instrument.yahoo}` : ""}
+            {page.provider ? ` · ${page.provider}` : ""}
+            {page.source === "aggregated" ? ` · from ${page.baseInterval}` : ""}
+            {loadingHistory ? " · loading history" : ""}
+            {updatedAt ? ` · ${formatIstClock(new Date(updatedAt))}` : ""}
+          </span>
+        </div>
+        {error ? <div className="banner">{error}</div> : null}
+        <div className="chart-wrap">
+          <button
+            type="button"
+            className="chart-fs"
+            aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen"}
+            onClick={() => void toggleFullscreen()}
+          >
+            {fullscreen ? <CompressIcon /> : <ExpandIcon />}
+          </button>
+          <DrawingToolbar
+            tool={drawings.tool}
+            magnet={drawings.magnet}
+            canUndo={drawings.canUndo}
+            selected={drawings.selected}
+            label={drawings.label}
+            onTool={drawings.setTool}
+            onMagnet={drawings.setMagnet}
+            onUndo={() => void drawings.undo()}
+            onDelete={() => void drawings.removeSelected()}
+            onClear={() => void drawings.removeAll()}
+            onColor={(color) => drawings.patchSelected({ color })}
+            onWidth={(lineWidth) => drawings.patchSelected({ lineWidth })}
+            onOpacity={(fillOpacity) => drawings.patchSelected({ fillOpacity })}
+            onLabel={(text) => drawings.patchSelected({ text })}
+            onCreateAlert={() => void drawings.createAlertAtSelected()}
+          />
+          {ready ? (
+            <PriceChart
+              candles={painted}
+              sma={lines.sma}
+              ema={lines.ema}
+              rsi={indicators.rsi ? lines.rsi : null}
+              bodyHighlight={indicators.body}
+              alerts={alerts.filter((alert) => alert.symbol === symbol)}
+              symbol={symbol}
+              resetKey={`${symbol}:${interval}`}
+              placeArmed={placeArmed}
+              drawings={drawings.drawings}
+              tool={drawings.tool}
+              magnet={drawings.magnet}
+              selectedDrawingId={drawings.selectedId}
+              drawingStyle={drawings.style}
+              drawingLabel={drawings.label}
+              onSelectDrawing={drawings.setSelectedId}
+              onAddDrawing={drawings.addDrawing}
+              onMoveDrawing={drawings.moveDrawing}
+              onCrosshair={(bar) => {
+                if (!bar) {
+                  setCrosshair(null);
+                  return;
+                }
+                setCrosshair(painted.find((candle) => candle.time === bar.time) ?? bar);
+              }}
+              onNeedHistory={loadOlder}
+              onAlertPrice={(id, next) => void updateAlert(id, { price: Number(next.toFixed(8)) })}
+              onPlacePrice={(next) => {
+                setPrice(formatPrice(symbol, next));
+                setPlaceArmed(false);
+              }}
+            />
+          ) : null}
+          {ready && painted.length === 0 && !error ? <div className="overlay">Loading candles…</div> : null}
+        </div>
+        {bodyOpen ? (
+          <BodyHighlighterDialog
+            ranges={indicators.body.ranges}
+            onChange={(ranges) => setIndicators({ ...indicators, body: { ...indicators.body, ranges } })}
+            onClose={() => setBodyOpen(false)}
+          />
+        ) : null}
+      </main>
+      <aside className="slot slot-watch">
+        <DockChrome title="Watchlist" onClose={() => togglePanel("watch")} onResize={startResize} />
+        <Watchlist
+          lists={lists}
+          listId={activeListId}
+          ready={listsReady}
+          quotes={quotes}
+          active={symbol}
+          onSelect={selectSymbol}
+          onSwitch={rememberList}
+          onCreate={(name) => enqueueListWrite(() => writeList("/api/watchlists", "POST", { name }))}
+          onRename={(id, name) => enqueueListWrite(() => writeList(`/api/watchlists/${id}`, "PATCH", { name }))}
+          onDuplicate={(id) => enqueueListWrite(() => writeList("/api/watchlists", "POST", { copyFrom: id }))}
+          onDelete={(id) => enqueueListWrite(() => writeList(`/api/watchlists/${id}`, "DELETE"))}
+          onAdd={addSymbol}
+          onRemove={removeSymbol}
+        />
+      </aside>
+      <aside className="slot slot-alerts">
+        <DockChrome title="Alerts" onClose={() => togglePanel("alerts")} onResize={startResize} />
+        <AlertPanel
+          symbol={symbol}
+          alerts={alerts}
+          events={events}
+          price={price}
+          direction={direction}
+          repeatMode={repeatMode}
+          placeArmed={placeArmed}
+          webhookUrl={webhookUrl}
+          onPrice={setPrice}
+          onDirection={setDirection}
+          onRepeat={setRepeatMode}
+          onArm={() => setPlaceArmed((value) => !value)}
+          onCreate={() => void createAlert()}
+          onUpdate={(id, patch) => void updateAlert(id, patch)}
+          onDelete={async (id) => {
+            setAlerts((current) => current.filter((alert) => alert.id !== id));
+            await fetch(`/api/alerts/${id}`, { method: "DELETE" });
+            await refreshAlerts();
+          }}
+          onWebhook={(url) => void saveWebhook(url)}
+          onCheck={() => void checkNow()}
+          checking={checking}
+        />
+      </aside>
+      <nav className="rail" aria-label="Side panels">
+        <button type="button" className={panel === "watch" ? "rail-btn on" : "rail-btn"} aria-pressed={panel === "watch"} aria-label="Watchlist" title="Watchlist" onClick={() => togglePanel("watch")}>
+          <WatchlistIcon />
+        </button>
+        <button type="button" className={panel === "alerts" ? "rail-btn on" : "rail-btn"} aria-pressed={panel === "alerts"} aria-label="Alerts" title="Alerts" onClick={() => togglePanel("alerts")}>
+          <AlertsIcon />
+        </button>
+      </nav>
+      </div>
+      <nav className="tabbar" role="tablist" aria-label="Sections">
+        <button type="button" role="tab" className={tab === "watch" ? "tab on" : "tab"} aria-selected={tab === "watch"} onClick={() => setTab("watch")}>
+          <WatchlistIcon />
+          Watchlist
+        </button>
+        <button type="button" role="tab" className={tab === "chart" ? "tab on" : "tab"} aria-selected={tab === "chart"} onClick={() => setTab("chart")}>
+          <ChartIcon />
+          Chart
+        </button>
+        <button type="button" role="tab" className={tab === "alerts" ? "tab on" : "tab"} aria-selected={tab === "alerts"} onClick={() => setTab("alerts")}>
+          <AlertsIcon />
+          Alerts
+        </button>
+      </nav>
+    </div>
+  );
+}
+
+function DockChrome({ title, onClose, onResize }: { title: string; onClose: () => void; onResize: (event: React.PointerEvent<HTMLDivElement>) => void }) {
+  return (
+    <>
+      <div
+        className="dock-resize"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize side panel"
+        onPointerDown={onResize}
+      />
+      <div className="dock-head">
+        <h2>{title}</h2>
+        <button type="button" className="dock-close" aria-label={`Close ${title}`} onClick={onClose}>
+          ×
+        </button>
+      </div>
+    </>
+  );
+}
+
+function WatchlistIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      <path d="M3.5 4.5h11M3.5 9h11M3.5 13.5h11" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function AlertsIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      <path d="M9 2.75a4.25 4.25 0 0 0-4.25 4.25c0 2.9-1.15 3.9-1.15 3.9h10.8s-1.15-1-1.15-3.9A4.25 4.25 0 0 0 9 2.75z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M7.5 13.1a1.5 1.5 0 0 0 3 0" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function ChartIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      <path d="M4 14.5V8M9 14.5V3.5M14 14.5V6.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function isIos(): boolean {
+  const nav = navigator as Navigator & { platform?: string; maxTouchPoints?: number };
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) || (nav.platform === "MacIntel" && (nav.maxTouchPoints ?? 0) > 1);
+}
+
+function webkitFullscreenElement(): Element | null {
+  return (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement ?? null;
+}
+
+function ExpandIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function CompressIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M6 2v4H2M10 2v4h4M14 10h-4v4M2 10h4v4" fill="none" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function clampLength(value: string, fallback: number): number {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 2 || n > 500) return fallback;
+  return n;
+}

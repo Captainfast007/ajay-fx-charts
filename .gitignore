@@ -1,0 +1,13 @@
+node_modules
+.next
+out
+*.tsbuildinfo
+.env
+.env.local
+.env.*.local
+data/*.db
+data/*.db-*
+data/*.db-journal
+.DS_Store
+playwright-report
+test-results
