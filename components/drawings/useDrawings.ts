@@ -23,7 +23,9 @@ export function useDrawings(symbol: string, onAlert: (price: number) => Promise<
   const undoRef = useRef<Undo[]>([]);
   const dropped = useRef(new Set<number>());
   const symbolRef = useRef(symbol);
+  const drawingsRef = useRef<Drawing[]>([]);
   symbolRef.current = symbol;
+  drawingsRef.current = drawings;
 
   const pushUndo = useCallback((op: Undo) => {
     undoRef.current.push(op);
@@ -55,6 +57,9 @@ export function useDrawings(symbol: string, onAlert: (price: number) => Promise<
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
         event.preventDefault();
         void undo();
+      } else if (event.key === "Escape") {
+        if (tool !== "cursor") setTool("cursor");
+        if (selectedId != null) setSelectedId(null);
       } else if (event.key === "Delete" || event.key === "Backspace") {
         event.preventDefault();
         void removeSelected();
@@ -112,11 +117,8 @@ export function useDrawings(symbol: string, onAlert: (price: number) => Promise<
 
   const moveDrawing = useCallback(
     (id: number, points: DrawingPoint[], before: DrawingPoint[]) => {
-      let previous: Drawing | undefined;
-      setDrawings((current) => {
-        previous = current.find((drawing) => drawing.id === id);
-        return current.map((drawing) => (drawing.id === id ? { ...drawing, points } : drawing));
-      });
+      const previous = drawingsRef.current.find((drawing) => drawing.id === id);
+      setDrawings((current) => current.map((drawing) => (drawing.id === id ? { ...drawing, points } : drawing)));
       if (previous) pushUndo({ type: "update", before: { ...previous, points: before } });
       if (id < 0) return;
       void fetch(`/api/drawings/${id}`, {
@@ -139,11 +141,8 @@ export function useDrawings(symbol: string, onAlert: (price: number) => Promise<
         if (patch.text != null) setLabel(patch.text);
         return;
       }
-      let previous: Drawing | undefined;
-      setDrawings((current) => {
-        previous = current.find((drawing) => drawing.id === selectedId);
-        return current.map((drawing) => (drawing.id === selectedId ? { ...drawing, ...patch } : drawing));
-      });
+      const previous = drawingsRef.current.find((drawing) => drawing.id === selectedId);
+      setDrawings((current) => current.map((drawing) => (drawing.id === selectedId ? { ...drawing, ...patch } : drawing)));
       if (patch.text != null) setLabel(patch.text);
       if (previous) pushUndo({ type: "update", before: previous });
       if (selectedId < 0) return;
@@ -159,11 +158,8 @@ export function useDrawings(symbol: string, onAlert: (price: number) => Promise<
   const removeSelected = useCallback(async () => {
     if (selectedId == null) return;
     const id = selectedId;
-    let removed: Drawing | undefined;
-    setDrawings((current) => {
-      removed = current.find((drawing) => drawing.id === id);
-      return current.filter((drawing) => drawing.id !== id);
-    });
+    const removed = drawingsRef.current.find((drawing) => drawing.id === id);
+    setDrawings((current) => current.filter((drawing) => drawing.id !== id));
     setSelectedId(null);
     if (!removed) return;
     if (id < 0) dropped.current.add(id);
@@ -173,11 +169,8 @@ export function useDrawings(symbol: string, onAlert: (price: number) => Promise<
 
   const removeAll = useCallback(async () => {
     const currentSymbol = symbolRef.current;
-    let existing: Drawing[] = [];
-    setDrawings((current) => {
-      existing = current;
-      return [];
-    });
+    const existing = drawingsRef.current;
+    setDrawings([]);
     setSelectedId(null);
     if (existing.length === 0) return;
     pushUndo({ type: "clear", drawings: existing });

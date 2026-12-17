@@ -19,6 +19,7 @@ import {
 } from "lightweight-charts";
 import { DrawingPrimitive } from "@/components/drawings/primitive";
 import { beginPlacement, finishPlacement } from "@/components/drawings/placement";
+import { applyChartInteraction, chartPanLocked } from "@/components/drawings/interaction";
 import type { DrawingTool } from "@/components/drawings/DrawingToolbar";
 import { hitTestDrawings, magnetPrice } from "@/lib/drawings/geometry";
 import type { Drawing, DrawingKind, DrawingPoint } from "@/lib/drawings/model";
@@ -67,6 +68,7 @@ type ChartApi = {
 };
 
 export function PriceChart(props: Props) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const apiRef = useRef<ChartApi | null>(null);
   const propsRef = useRef(props);
@@ -180,10 +182,11 @@ export function PriceChart(props: Props) {
     let downX = 0;
     let downY = 0;
     const element = chart.chartElement();
-    const local = (event: PointerEvent) => {
+    const root = rootRef.current ?? host;
+    const local = (clientX: number, clientY: number) => {
       const rect = element.getBoundingClientRect();
-      const x = event.clientX - rect.left;
-      const y = event.clientY - rect.top;
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
       const paneHeight = chart.panes()[0]?.getHeight() ?? element.clientHeight;
       if (y > paneHeight) return null;
       return { x, y };
@@ -198,27 +201,38 @@ export function PriceChart(props: Props) {
         price: magnetPrice(current.candles, point.time, point.price, y, (price) => primitive.priceY(price)),
       };
     };
+    const lockPan = () => applyChartInteraction(chart, true);
     const onDown = (event: PointerEvent) => {
-      const pos = local(event);
-      if (!pos) return;
       const current = propsRef.current;
-      if (current.tool !== "cursor") {
+      const pos = local(event.clientX, event.clientY);
+      const locked = chartPanLocked(current.tool, current.selectedDrawingId);
+      if (locked) {
         event.preventDefault();
         event.stopPropagation();
+        lockPan();
+      }
+      if (!pos) {
+        if (locked && current.tool === "cursor") current.onSelectDrawing(null);
+        return;
+      }
+      if (current.tool !== "cursor") {
         const point = readPoint(pos.x, pos.y);
         if (!point) return;
         primitive.placement = beginPlacement(current.tool, point, primitive.placement);
         downX = pos.x;
         downY = pos.y;
-        element.setPointerCapture(event.pointerId);
+        root.setPointerCapture(event.pointerId);
         return;
       }
       const size = primitive.paneSize();
       const slop = event.pointerType === "touch" ? 16 : 8;
       const drawingHit = hitTestDrawings(primitive.visible(), (point) => primitive.project(point), pos.x, pos.y, size.width, size.height, slop);
       if (drawingHit) {
-        event.preventDefault();
-        event.stopPropagation();
+        if (!locked) {
+          event.preventDefault();
+          event.stopPropagation();
+          lockPan();
+        }
         current.onSelectDrawing(drawingHit.id);
         const drawing = primitive.drawings.find((item) => item.id === drawingHit.id);
         if (!drawing) return;
@@ -230,10 +244,10 @@ export function PriceChart(props: Props) {
           startY: pos.y,
           moved: false,
         };
-        element.setPointerCapture(event.pointerId);
+        root.setPointerCapture(event.pointerId);
         return;
       }
-      current.onSelectDrawing(null);
+      if (current.selectedDrawingId != null) current.onSelectDrawing(null);
       const y = pos.y;
       const hit = hitLine(api, y);
       if (hit) {
@@ -247,7 +261,7 @@ export function PriceChart(props: Props) {
         pendingRef.current = null;
         setPending(null);
         alertDragRef.current = { id: hit, start, price: shown };
-        element.setPointerCapture(event.pointerId);
+        root.setPointerCapture(event.pointerId);
         return;
       }
       if (current.placeArmed) {
@@ -256,9 +270,13 @@ export function PriceChart(props: Props) {
       }
     };
     const onMove = (event: PointerEvent) => {
-      const pos = local(event);
-      if (!pos) return;
       const current = propsRef.current;
+      if (drawDrag || (primitive.placement && current.tool !== "cursor") || chartPanLocked(current.tool, current.selectedDrawingId)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      const pos = local(event.clientX, event.clientY);
+      if (!pos) return;
       if (drawDrag) {
         const drag = drawDrag;
         const cursor = readPoint(pos.x, pos.y);
@@ -283,6 +301,7 @@ export function PriceChart(props: Props) {
       }
       const placing = primitive.placement;
       if (placing && current.tool !== "cursor") {
+        root.style.cursor = "crosshair";
         const cursor = readPoint(pos.x, pos.y);
         if (!cursor) return;
         if (Math.hypot(pos.x - downX, pos.y - downY) > 6 && placing.anchors.length === 1 && placing.kind !== "hline" && placing.kind !== "text") {
@@ -295,7 +314,9 @@ export function PriceChart(props: Props) {
       if (dragging == null) {
         const size = primitive.paneSize();
         const hover = hitTestDrawings(primitive.visible(), (point) => primitive.project(point), pos.x, pos.y, size.width, size.height);
-        element.style.cursor = hover || hitLine(api, y) ? "ns-resize" : "";
+        const cursor = current.tool !== "cursor" ? "crosshair" : hover || hitLine(api, y) ? "ns-resize" : "";
+        root.style.cursor = cursor;
+        element.style.cursor = cursor;
         return;
       }
       const price = candles.coordinateToPrice(y as Coordinate);
@@ -330,7 +351,7 @@ export function PriceChart(props: Props) {
     };
     const onUp = (event: PointerEvent) => {
       endAlertDrag(event);
-      const pos = local(event);
+      const pos = local(event.clientX, event.clientY);
       if (drawDrag) {
         const live = primitive.live;
         const drag = drawDrag;
@@ -342,7 +363,15 @@ export function PriceChart(props: Props) {
       }
       const placing = primitive.placement;
       const current = propsRef.current;
-      if (placing && current.tool !== "cursor" && pos) {
+      if (current.tool === "cursor") {
+        if (primitive.placement || primitive.preview) {
+          primitive.placement = null;
+          primitive.preview = null;
+          primitive.redraw();
+        }
+        return;
+      }
+      if (placing && pos) {
         const point = readPoint(pos.x, pos.y);
         if (!point) return;
         const moved = Math.hypot(pos.x - downX, pos.y - downY) > 6;
@@ -359,16 +388,47 @@ export function PriceChart(props: Props) {
         return;
       }
     };
-    element.addEventListener("pointerdown", onDown, true);
-    element.addEventListener("pointermove", onMove);
-    element.addEventListener("pointerup", onUp);
-    element.addEventListener("pointercancel", endAlertDrag);
+    const onCancel = (event: PointerEvent) => {
+      endAlertDrag(event);
+      if (drawDrag) {
+        drawDrag = null;
+        primitive.live = null;
+        primitive.redraw();
+      }
+    };
+    const swallowTouch = (event: TouchEvent) => {
+      const touch = event.touches[0] || event.changedTouches[0];
+      if (!touch) return;
+      const current = propsRef.current;
+      let block = chartPanLocked(current.tool, current.selectedDrawingId) || drawDrag != null || primitive.placement != null;
+      if (!block) {
+        const pos = local(touch.clientX, touch.clientY);
+        if (pos) {
+          const size = primitive.paneSize();
+          block = hitTestDrawings(primitive.visible(), (point) => primitive.project(point), pos.x, pos.y, size.width, size.height, 16) != null;
+        }
+      }
+      if (!block) return;
+      // Stop the chart's own touch handler. preventDefault belongs on touchmove:
+      // calling it on touchstart can suppress the pointer events that place the drawing.
+      event.stopPropagation();
+      if (event.type === "touchmove" && event.cancelable) event.preventDefault();
+    };
+    const touchOpts = { capture: true, passive: false } as const;
+    root.addEventListener("pointerdown", onDown, true);
+    root.addEventListener("pointermove", onMove, true);
+    root.addEventListener("pointerup", onUp, true);
+    root.addEventListener("pointercancel", onCancel, true);
+    root.addEventListener("touchstart", swallowTouch, touchOpts);
+    root.addEventListener("touchmove", swallowTouch, touchOpts);
 
     return () => {
-      element.removeEventListener("pointerdown", onDown, true);
-      element.removeEventListener("pointermove", onMove);
-      element.removeEventListener("pointerup", onUp);
-      element.removeEventListener("pointercancel", endAlertDrag);
+      root.removeEventListener("pointerdown", onDown, true);
+      root.removeEventListener("pointermove", onMove, true);
+      root.removeEventListener("pointerup", onUp, true);
+      root.removeEventListener("pointercancel", onCancel, true);
+      root.removeEventListener("touchstart", swallowTouch, touchOpts);
+      root.removeEventListener("touchmove", swallowTouch, touchOpts);
       chart.remove();
       apiRef.current = null;
     };
@@ -434,6 +494,7 @@ export function PriceChart(props: Props) {
       }
     }
     if (candles.length) prevRef.current = { key: resetKey, first: candles[0].time, count: candles.length };
+    api.primitive.redraw();
   }, [props.candles, props.sma, props.ema, props.rsi, props.alerts, props.resetKey, props.symbol, props.bodyHighlight]);
 
   useEffect(() => {
@@ -441,11 +502,11 @@ export function PriceChart(props: Props) {
     if (!api) return;
     api.primitive.drawings = props.drawings;
     api.primitive.selectedId = props.selectedDrawingId;
-    if (props.tool === "cursor") api.primitive.placement = null;
-    api.chart.applyOptions({
-      handleScroll: props.tool === "cursor",
-      handleScale: props.tool === "cursor",
-    });
+    if (props.tool === "cursor") {
+      api.primitive.placement = null;
+      api.primitive.preview = null;
+    }
+    applyChartInteraction(api.chart, chartPanLocked(props.tool, props.selectedDrawingId));
     api.primitive.redraw();
   }, [props.drawings, props.selectedDrawingId, props.tool, props.symbol, props.rsi != null]);
 
@@ -461,9 +522,11 @@ export function PriceChart(props: Props) {
   }, [pending]);
 
   const moved = pending ? props.alerts.find((alert) => alert.id === pending.id) : null;
+  const panLocked = chartPanLocked(props.tool, props.selectedDrawingId);
   return (
-    <div className="chart">
+    <div ref={rootRef} className={panLocked ? "chart chart-locked" : "chart"}>
       <div ref={hostRef} className="chart-canvas" />
+      <div className="draw-overlay" data-active={panLocked ? "true" : "false"} aria-hidden="true" />
       {pending && moved ? (
         <div className="alert-move" style={{ left: pending.x, top: pending.y }} role="dialog" aria-label="Move alert">
           <span>
