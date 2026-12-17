@@ -28,6 +28,97 @@ export function rayEnd(x1: number, y1: number, x2: number, y2: number, width: nu
   return { x: x1 + dx * t, y: y1 + dy * t };
 }
 
+/**
+ * X position of a drawing anchor on a bar series.
+ *
+ * `timeToCoordinate` only resolves timestamps that are exact bar opens. A 15m
+ * anchor viewed on 4H (or the reverse) falls between bars and would otherwise
+ * come back null, which drops the whole drawing. This maps that timestamp onto
+ * the bracketing bars and interpolates their x coordinates. Times outside the
+ * loaded series are extrapolated from the edge spacing so a line that starts
+ * off-screen still meets the pane.
+ *
+ * `times` must be ascending bar-open timestamps. `coordinateAt` returns the x
+ * of an exact bar open, or null when that bar is not on the scale.
+ */
+export function interpolateTimeX(
+  times: readonly number[],
+  time: number,
+  coordinateAt: (barTime: number) => number | null,
+): number | null {
+  if (!Number.isFinite(time) || times.length === 0) return null;
+  const exact = coordinateAt(time);
+  if (exact != null) return exact;
+  if (times.length === 1) return coordinateAt(times[0]);
+
+  let left = 0;
+  let right = times.length - 1;
+  if (time < times[0]) {
+    right = 1;
+  } else if (time > times[right]) {
+    left = right - 1;
+  } else {
+    while (left + 1 < right) {
+      const mid = (left + right) >> 1;
+      if (times[mid] <= time) left = mid;
+      else right = mid;
+    }
+  }
+
+  const start = times[left];
+  const end = times[right];
+  const x0 = coordinateAt(start);
+  const x1 = coordinateAt(end);
+  if (x0 == null || x1 == null) return x0 ?? x1;
+  const span = end - start;
+  if (!(span > 0)) return x0;
+  return x0 + ((time - start) / span) * (x1 - x0);
+}
+
+/**
+ * Inverse of {@link interpolateTimeX}. Maps an x pixel back to a timestamp,
+ * including the whitespace past the last bar where the chart has no exact time.
+ * `coordinateAt` returns the x of an exact bar open.
+ */
+export function timeAtX(
+  times: readonly number[],
+  x: number,
+  coordinateAt: (barTime: number) => number | null,
+): number | null {
+  if (!Number.isFinite(x) || times.length === 0) return null;
+  if (times.length === 1) return times[0];
+  const xAt = (index: number) => coordinateAt(times[index]);
+  const firstX = xAt(0);
+  const last = times.length - 1;
+  const lastX = xAt(last);
+  if (firstX == null || lastX == null) return null;
+
+  if (x <= firstX) {
+    const nextX = xAt(1);
+    if (nextX == null || nextX === firstX) return times[0];
+    return times[0] + ((x - firstX) / (nextX - firstX)) * (times[1] - times[0]);
+  }
+  if (x >= lastX) {
+    const prevX = xAt(last - 1);
+    if (prevX == null || lastX === prevX) return times[last];
+    return times[last - 1] + ((x - prevX) / (lastX - prevX)) * (times[last] - times[last - 1]);
+  }
+
+  let left = 0;
+  let right = last;
+  while (left + 1 < right) {
+    const mid = (left + right) >> 1;
+    const midX = xAt(mid);
+    if (midX == null) return null;
+    if (midX <= x) left = mid;
+    else right = mid;
+  }
+  const leftX = xAt(left);
+  const rightX = xAt(right);
+  if (leftX == null || rightX == null || rightX === leftX) return times[left];
+  return times[left] + ((x - leftX) / (rightX - leftX)) * (times[right] - times[left]);
+}
+
 export function candleAtTime(candles: Candle[], time: number): Candle | null {
   if (candles.length === 0) return null;
   let best = candles[0];

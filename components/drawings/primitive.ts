@@ -11,7 +11,7 @@ import type {
 } from "lightweight-charts";
 import type { Placement } from "@/components/drawings/placement";
 import { FIB_LEVELS, fibPrice, type Drawing, type DrawingPoint } from "@/lib/drawings/model";
-import { rayEnd, type Pixel } from "@/lib/drawings/geometry";
+import { interpolateTimeX, rayEnd, timeAtX, type Pixel } from "@/lib/drawings/geometry";
 
 type Series = ISeriesApi<"Candlestick", Time>;
 
@@ -26,6 +26,8 @@ export class DrawingPrimitive implements ISeriesPrimitive<Time> {
   private requestUpdate: () => void = () => {};
   private readonly views: readonly IPrimitivePaneView[];
   private readonly paneRenderer: DrawingRenderer;
+  private barTimesCache: number[] = [];
+  private barTimesKey = "";
 
   constructor() {
     this.paneRenderer = new DrawingRenderer(this);
@@ -41,6 +43,8 @@ export class DrawingPrimitive implements ISeriesPrimitive<Time> {
   detached(): void {
     this.chart = null;
     this.series = null;
+    this.barTimesCache = [];
+    this.barTimesKey = "";
   }
 
   paneViews(): readonly IPrimitivePaneView[] {
@@ -53,17 +57,46 @@ export class DrawingPrimitive implements ISeriesPrimitive<Time> {
 
   project(point: DrawingPoint): Pixel | null {
     if (!this.chart || !this.series) return null;
-    const x = this.chart.timeScale().timeToCoordinate(point.time as UTCTimestamp);
+    const x = interpolateTimeX(this.barTimes(), point.time, (barTime) => this.timeCoordinate(barTime));
     const y = this.series.priceToCoordinate(point.price);
     if (x == null || y == null) return null;
     return { x, y };
   }
 
+  /** Exact bar-open x, or null when this timestamp is not a bar on the active timeframe. */
+  private timeCoordinate(time: number): number | null {
+    const coordinate = this.chart?.timeScale().timeToCoordinate(time as UTCTimestamp);
+    return coordinate == null ? null : coordinate;
+  }
+
+  private barTimes(): number[] {
+    const data = this.series?.data();
+    if (!data || data.length === 0) {
+      this.barTimesCache = [];
+      this.barTimesKey = "";
+      return this.barTimesCache;
+    }
+    const first = data[0].time;
+    const last = data[data.length - 1].time;
+    const key = `${data.length}:${String(first)}:${String(last)}`;
+    if (key === this.barTimesKey) return this.barTimesCache;
+    const times: number[] = [];
+    for (const item of data) {
+      if (typeof item.time === "number") times.push(item.time);
+    }
+    this.barTimesCache = times;
+    this.barTimesKey = key;
+    return times;
+  }
+
   toPoint(x: number, y: number): DrawingPoint | null {
     if (!this.chart || !this.series) return null;
-    const time = this.chart.timeScale().coordinateToTime(x);
     const price = this.series.coordinateToPrice(y as never);
-    if (typeof time !== "number" || price == null) return null;
+    if (price == null) return null;
+    const raw = this.chart.timeScale().coordinateToTime(x);
+    if (typeof raw === "number") return { time: raw, price };
+    const time = timeAtX(this.barTimes(), x, (barTime) => this.timeCoordinate(barTime));
+    if (time == null) return null;
     return { time, price };
   }
 
@@ -117,12 +150,15 @@ class DrawingRenderer implements IPrimitivePaneRenderer {
     ctx.lineWidth = Math.max(1, drawing.lineWidth) * hr;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
-    if (drawing.kind === "hline" && pixels[0]) {
-      const y = pixels[0].y * vr;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(width * hr, y);
-      ctx.stroke();
+    if (drawing.kind === "hline") {
+      const yMedia = pixels[0]?.y ?? this.primitive.priceY(drawing.points[0].price);
+      if (yMedia != null) {
+        const y = yMedia * vr;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(width * hr, y);
+        ctx.stroke();
+      }
     } else if (drawing.kind === "trend" && pixels[0] && pixels[1]) {
       line(ctx, pixels[0], pixels[1], hr, vr);
     } else if (drawing.kind === "ray" && pixels[0] && pixels[1]) {

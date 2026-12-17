@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSqliteStore } from "@/lib/db/sqlite";
-import { distanceToSegment, hitTestDrawings, magnetPrice, rayEnd } from "@/lib/drawings/geometry";
+import { distanceToSegment, hitTestDrawings, interpolateTimeX, magnetPrice, rayEnd, timeAtX } from "@/lib/drawings/geometry";
+import { chartPanLocked } from "@/components/drawings/interaction";
 import { fibPrice, parseDrawingBody, type Drawing } from "@/lib/drawings/model";
 import type { Candle } from "@/lib/types";
 
@@ -53,6 +54,46 @@ describe("drawing geometry", () => {
       ],
     });
     expect(hitTestDrawings([fib], project, 40, 50, 200, 100)?.id).toBe(3);
+  });
+
+  it("keeps an anchor visible when its time falls between bars of another timeframe", () => {
+    const hour = 3600;
+    const bars4h = [8 * hour, 12 * hour, 16 * hour];
+    const xOf = (time: number) => {
+      const index = bars4h.indexOf(time);
+      return index < 0 ? null : index * 100;
+    };
+    const at1015 = 10 * hour + 15 * 60;
+    expect(interpolateTimeX(bars4h, at1015, xOf)).toBeCloseTo(100 * ((at1015 - bars4h[0]) / (bars4h[1] - bars4h[0])));
+    expect(interpolateTimeX(bars4h, bars4h[1], xOf)).toBe(100);
+    expect(interpolateTimeX(bars4h, 7 * hour, xOf)).toBeCloseTo(-25);
+    expect(interpolateTimeX(bars4h, 18 * hour, xOf)).toBeCloseTo(250);
+    expect(interpolateTimeX([], at1015, xOf)).toBeNull();
+
+    const bars15m = Array.from({ length: 17 }, (_, index) => 8 * hour + index * 15 * 60);
+    const x15 = (time: number) => {
+      const index = bars15m.indexOf(time);
+      return index < 0 ? null : index * 10;
+    };
+    expect(interpolateTimeX(bars15m, 12 * hour, x15)).toBe(16 * 10);
+
+    const spaced = [0, 100, 200];
+    const xSpaced = (time: number) => {
+      const index = spaced.indexOf(time);
+      return index < 0 ? null : 10 + index * 10;
+    };
+    expect(timeAtX(spaced, 40, xSpaced)).toBeCloseTo(300);
+    expect(timeAtX(spaced, 0, xSpaced)).toBeCloseTo(-100);
+    expect(timeAtX(spaced, 15, xSpaced)).toBeCloseTo(50);
+    expect(interpolateTimeX(spaced, timeAtX(spaced, 40, xSpaced) ?? 0, xSpaced)).toBeCloseTo(40);
+  });
+
+  it("locks chart panning while a tool is active or a drawing is selected", () => {
+    expect(chartPanLocked("cursor", null)).toBe(false);
+    expect(chartPanLocked("cursor", 4)).toBe(true);
+    expect(chartPanLocked("trend", null)).toBe(true);
+    expect(chartPanLocked("hline", null)).toBe(true);
+    expect(chartPanLocked("fib", 1)).toBe(true);
   });
 
   it("snaps to the nearest OHLC within the pixel threshold", () => {
