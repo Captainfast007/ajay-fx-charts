@@ -575,19 +575,26 @@ body.chart-fs-lock { overflow: hidden; }
   .draw-width, .draw-label, .draw-opacity { flex: 0 1 72px; width: auto; max-width: 88px; }
 }
 .chart { position: absolute; inset: 0; }
-.chart-canvas { position: absolute; inset: 0; }
-.chart.chart-locked,
-.chart.chart-locked .chart-canvas,
+.chart,
+.chart-canvas,
 .draw-overlay {
   touch-action: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   user-select: none;
+  overscroll-behavior: none;
+}
+.chart-canvas {
+  position: absolute;
+  inset: 0;
+  /* Keep lightweight-charts canvases (z-index 2, including price-scale flags)
+     inside this box so the drawing overlay can cover them while a drag is active. */
+  z-index: 0;
 }
 .draw-overlay {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: 3;
 }
 .draw-overlay[data-active="false"] { pointer-events: none; }
 .alert-move {

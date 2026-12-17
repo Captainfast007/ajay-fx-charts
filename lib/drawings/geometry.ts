@@ -201,7 +201,8 @@ function bodyHit(drawing: Drawing, points: Pixel[], x: number, y: number, width:
   if (drawing.kind === "fib" && points.length === 2) {
     const left = Math.min(points[0].x, points[1].x);
     const right = Math.max(points[0].x, points[1].x);
-    if (x < left - slop || x > right + slop) return false;
+    // Level labels are drawn just to the right of the fib, and they are part of the hit target.
+    if (x < left - slop || x > right + slop + 48) return false;
     return FIB_LEVELS.some((level) => {
       const price = fibPrice(drawing.points[0].price, drawing.points[1].price, level);
       const pixel = price === drawing.points[0].price ? points[0].y : price === drawing.points[1].price ? points[1].y : null;
@@ -215,6 +216,53 @@ function bodyHit(drawing: Drawing, points: Pixel[], x: number, y: number, width:
       return Math.abs(y - pixel) <= slop;
     });
   }
-  if (drawing.kind === "text" && points[0]) return Math.hypot(points[0].x - x, points[0].y - y) <= slop + 10;
+  if (drawing.kind === "text" && points[0]) {
+    const label = drawing.text || "Label";
+    const width = Math.max(28, label.length * 7.4);
+    const top = points[0].y - 16;
+    return x >= points[0].x - slop && x <= points[0].x + width + slop && y >= top - slop && y <= points[0].y + slop;
+  }
   return false;
+}
+
+/**
+ * Alert labels are drawn as flags on the price scale, and the line itself
+ * crosses the pane. `slop` is the line thickness; `flagSlop` is the taller
+ * axis label, used only when `x` is over the price scale.
+ */
+export function hitsAlertLine(
+  x: number,
+  y: number,
+  lineY: number,
+  paneWidth: number,
+  axisWidth: number,
+  slop: number,
+  flagSlop = slop,
+): boolean {
+  const onFlag = axisWidth > 0 && x >= paneWidth - 4 && x <= paneWidth + axisWidth + slop;
+  const limit = onFlag ? Math.max(slop, flagSlop) : slop;
+  if (Math.abs(lineY - y) > limit) return false;
+  return x >= -limit && x <= paneWidth + axisWidth + limit;
+}
+
+export function nearestAlertLine(
+  lines: readonly { id: number; y: number }[],
+  x: number,
+  y: number,
+  paneWidth: number,
+  axisWidth: number,
+  slop: number,
+  flagSlop = slop,
+): number | null {
+  let best: number | null = null;
+  let bestDist = Infinity;
+  for (const line of lines) {
+    if (!hitsAlertLine(x, y, line.y, paneWidth, axisWidth, slop, flagSlop)) continue;
+    const dist = Math.abs(line.y - y);
+    if (dist < bestDist) {
+      best = line.id;
+      bestDist = dist;
+    }
+  }
+  return best;
 }
