@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PhoneNotify } from "@/components/PhoneNotify";
 
 type Props = {
   webhookUrl: string;
-  onOpenAlerts: () => void;
+  onWebhook: (url: string) => void;
   onSignOut: () => void;
 };
 
@@ -18,7 +19,9 @@ const LABELS: Record<Permission, string> = {
   unsupported: "Not available",
 };
 
-export function ProfilePanel({ webhookUrl, onOpenAlerts, onSignOut }: Props) {
+export function ProfilePanel({ webhookUrl, onWebhook, onSignOut }: Props) {
+  const [webhook, setWebhook] = useState(webhookUrl);
+  useEffect(() => setWebhook(webhookUrl), [webhookUrl]);
   const [permission, setPermission] = useState<Permission>("checking");
 
   useEffect(() => {
@@ -48,10 +51,6 @@ export function ProfilePanel({ webhookUrl, onOpenAlerts, onSignOut }: Props) {
             <span className="set-value">{LABELS[permission]}</span>
           )}
         </div>
-        <button type="button" className="set-row" onClick={onOpenAlerts}>
-          <span>Alert webhook</span>
-          <span className="set-value">{webhookUrl ? "Set" : "Not set"} ›</span>
-        </button>
       </div>
       <p className="set-note">
         {permission === "unsupported"
@@ -60,6 +59,22 @@ export function ProfilePanel({ webhookUrl, onOpenAlerts, onSignOut }: Props) {
             ? "Notifications are blocked. Allow them in your browser or phone settings."
             : "Browser notifications work while the app is running."}
       </p>
+
+      <h2 className="set-head">Alert webhook</h2>
+      <form
+        className="webhook"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onWebhook(webhook);
+        }}
+      >
+        <input aria-label="Webhook URL" placeholder="https://example.com/alerts" value={webhook} onChange={(event) => setWebhook(event.target.value)} />
+        <button className="ghost" type="submit">
+          Save
+        </button>
+      </form>
+
+      <PhoneNotify />
 
       <h2 className="set-head">Appearance</h2>
       <div className="set-group">
