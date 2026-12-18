@@ -749,3 +749,31 @@ body.chart-fs-lock { overflow: hidden; }
   .tab svg { width: 23px; height: 23px; }
   .tab.on { color: #fff; }
 }
+
+/* Mobile Alert tab: active alerts with delete only. Desktop keeps the full dock panel. */
+.alist { display: none; }
+@media (max-width: 767px) {
+  .slot-alerts > .side { display: none; }
+  .alist { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; background: #000; }
+  .alist-head { flex: none; display: flex; align-items: baseline; justify-content: space-between; padding: 12px 16px 10px; border-bottom: 1px solid #1e222d; }
+  .alist-head h1 { margin: 0; color: #fff; font-size: 24px; }
+  .alist-head span { color: #787b86; font-size: 12px; }
+  .alist-rows { flex: 1; min-height: 0; overflow: auto; }
+  .alist-row { display: flex; align-items: center; gap: 8px; min-height: 62px; padding: 8px 6px 8px 16px; border-bottom: 1px solid #1a1d26; }
+  .alist-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .alist-info b { color: #fff; font-size: 15px; }
+  .alist-info em { margin-left: 6px; font-style: normal; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .alist-info small { color: #787b86; font-size: 12px; }
+  .alist-delete { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: transparent; color: #787b86; }
+  .alist-back { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px; background: rgba(0, 0, 0, 0.7); }
+  .alist-confirm { width: min(320px, 100%); padding: 18px; border-radius: 14px; background: #1e222d; }
+  .alist-confirm h2 { margin: 0 0 6px; color: #fff; font-size: 17px; }
+  .alist-confirm p { margin: 0 0 16px; color: #b2b5be; font-size: 14px; }
+  .alist-confirm div { display: flex; gap: 8px; }
+  .alist-confirm button { flex: 1; min-height: 44px; border: 0; border-radius: 8px; background: #2a2e39; color: #fff; font-weight: 600; }
+  .alist-confirm button.confirm { background: var(--down); }
+  .screen-body .card { margin-top: 18px; }
+  .screen-body .card h2 { margin: 0; color: #787b86; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .screen-body .webhook { margin-top: 8px; }
+  .screen-body .webhook input { font-size: 16px; }
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertList } from "@/components/AlertList";
 import { AlertPanel } from "@/components/AlertPanel";
 import { BodyHighlighterDialog } from "@/components/BodyHighlighterDialog";
 import { DrawingToolbar } from "@/components/drawings/DrawingToolbar";
@@ -484,6 +485,12 @@ export function ChartApp() {
     if (!response.ok) await refreshAlerts();
   }
 
+  async function deleteAlert(id: number) {
+    setAlerts((current) => current.filter((alert) => alert.id !== id));
+    await fetch(`/api/alerts/${id}`, { method: "DELETE" });
+    await refreshAlerts();
+  }
+
   async function saveWebhook(url: string) {
     setWebhookUrl(url);
     const response = await fetch("/api/settings", {
@@ -872,15 +879,12 @@ export function ChartApp() {
           onArm={() => setPlaceArmed((value) => !value)}
           onCreate={() => void createAlert()}
           onUpdate={(id, patch) => void updateAlert(id, patch)}
-          onDelete={async (id) => {
-            setAlerts((current) => current.filter((alert) => alert.id !== id));
-            await fetch(`/api/alerts/${id}`, { method: "DELETE" });
-            await refreshAlerts();
-          }}
+          onDelete={(id) => void deleteAlert(id)}
           onWebhook={(url) => void saveWebhook(url)}
           onCheck={() => void checkNow()}
           checking={checking}
         />
+        <AlertList alerts={alerts} onDelete={(id) => void deleteAlert(id)} />
       </aside>
       {tab === "explore" ? (
         <div className="screen">
@@ -889,7 +893,7 @@ export function ChartApp() {
       ) : null}
       {tab === "profile" ? (
         <div className="screen">
-          <ProfilePanel webhookUrl={webhookUrl} onOpenAlerts={() => setTab("alerts")} onSignOut={() => void logout()} />
+          <ProfilePanel webhookUrl={webhookUrl} onWebhook={(url) => void saveWebhook(url)} onSignOut={() => void logout()} />
         </div>
       ) : null}
       <nav className="rail" aria-label="Side panels">
