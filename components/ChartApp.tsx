@@ -115,6 +115,7 @@ export function ChartApp() {
   const [tab, setTab] = useState<MobileTab>("chart");
   const [sheet, setSheet] = useState<MobileSheet | null>(null);
   const [drawOpen, setDrawOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [resetN, setResetN] = useState(0);
   const [toast, setToast] = useState("");
   const placingFromSheet = useRef(false);
@@ -496,9 +497,18 @@ export function ChartApp() {
     return () => window.clearTimeout(id);
   }, [toast]);
 
+  // Pencil: open the Drawings picker; with the bar already up and the picker closed, reopen it; otherwise leave drawing mode.
   function toggleDraw() {
-    if (drawOpen) drawings.setTool("cursor");
-    setDrawOpen(!drawOpen);
+    if (!drawOpen) {
+      setDrawOpen(true);
+      setPickerOpen(true);
+    } else if (!pickerOpen) {
+      setPickerOpen(true);
+    } else {
+      drawings.setTool("cursor");
+      setPickerOpen(false);
+      setDrawOpen(false);
+    }
   }
 
   function openMore() {
@@ -872,6 +882,9 @@ export function ChartApp() {
             onOpacity={(fillOpacity) => drawings.patchSelected({ fillOpacity })}
             onLabel={(text) => drawings.patchSelected({ text })}
             onCreateAlert={() => void drawings.createAlertAtSelected()}
+            pickerOpen={pickerOpen}
+            onOpenPicker={() => setPickerOpen(true)}
+            onClosePicker={() => setPickerOpen(false)}
           />
           {ready ? (
             <PriceChart
@@ -1215,3 +1228,4 @@ function clampLength(value: string, fallback: number): number {
   if (!Number.isInteger(n) || n < 2 || n > 500) return fallback;
   return n;
 }
+
