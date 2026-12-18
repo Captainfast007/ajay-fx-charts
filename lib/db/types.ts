@@ -1,4 +1,5 @@
 import type { Drawing, DrawingInput } from "@/lib/drawings/model";
+import type { CustomIndicator, CustomIndicatorUpsert } from "@/lib/indicators/types";
 import type { Alert, AlertEvent, Candle, Direction, RepeatMode } from "@/lib/types";
 import type { DeleteWatchlistResult, Watchlist } from "@/lib/watchlists";
 
@@ -78,4 +79,10 @@ export interface Store {
   duplicateWatchlist(id: number, name: string): Promise<Watchlist | "missing" | "full">;
   setWatchlistSymbols(id: number, symbols: string[]): Promise<Watchlist | null>;
   deleteWatchlist(id: number): Promise<DeleteWatchlistResult>;
+  listCustomIndicators(): Promise<CustomIndicator[]>;
+  getCustomIndicator(id: number): Promise<CustomIndicator | null>;
+  /** Creates when `id` is absent; updates the given fields when present (null if the id is missing). */
+  upsertCustomIndicator(input: CustomIndicatorUpsert): Promise<CustomIndicator | null>;
+  deleteCustomIndicator(id: number): Promise<boolean>;
 }
+

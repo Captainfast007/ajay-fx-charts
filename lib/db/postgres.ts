@@ -1,6 +1,7 @@
 import pg from "pg";
 import type { Alert, AlertEvent, Candle } from "@/lib/types";
 import type { Drawing, DrawingInput, DrawingKind, DrawingPoint } from "@/lib/drawings/model";
+import type { CustomIndicator, CustomIndicatorUpsert, CustomInputDef, CustomInputValues } from "@/lib/indicators/types";
 import { DEFAULT_WATCHLIST_NAME, DEFAULT_WATCHLIST_SYMBOLS, MAX_WATCHLISTS, WATCHLIST_ADVISORY_LOCK, type Watchlist } from "@/lib/watchlists";
 import type { AlertPatch, Coverage, NewAlert, PushDevice, PushDeviceInput, Store } from "@/lib/db/types";
 
@@ -100,6 +101,19 @@ create table if not exists watchlist_symbols (
   primary key (watchlist_id, symbol)
 );
 create index if not exists watchlist_symbols_order_idx on watchlist_symbols (watchlist_id, position);
+
+create table if not exists custom_indicators (
+  id bigint generated always as identity primary key,
+  name text not null check (char_length(name) between 1 and 60),
+  overlay boolean not null default true,
+  pine_source text,
+  code text not null,
+  inputs jsonb not null default '[]'::jsonb,
+  input_values jsonb not null default '{}'::jsonb,
+  enabled boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
 `;
 
 export function createPostgresStore(connectionString: string): Store {
@@ -468,6 +482,66 @@ export function createPostgresStore(connectionString: string): Store {
       const result = await pool.query(`delete from drawings where symbol = $1`, [symbol]);
       return result.rowCount ?? 0;
     },
+    async listCustomIndicators() {
+      await init();
+      const { rows } = await pool.query(`select * from custom_indicators order by id asc`);
+      return rows.map(mapCustomIndicatorPg);
+    },
+    async getCustomIndicator(id: number) {
+      await init();
+      const { rows } = await pool.query(`select * from custom_indicators where id = $1`, [id]);
+      return rows[0] ? mapCustomIndicatorPg(rows[0]) : null;
+    },
+    async upsertCustomIndicator(input: CustomIndicatorUpsert) {
+      await init();
+      if (input.id === undefined) {
+        const { rows } = await pool.query(
+          `insert into custom_indicators (name, overlay, pine_source, code, inputs, input_values, enabled)
+           values ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7)
+           returning *`,
+          [
+            input.name,
+            input.overlay,
+            input.pineSource ?? null,
+            input.code,
+            JSON.stringify(input.inputs),
+            JSON.stringify(input.values ?? {}),
+            input.enabled ?? true,
+          ],
+        );
+        return mapCustomIndicatorPg(rows[0]);
+      }
+      const { rows } = await pool.query(
+        `update custom_indicators set
+           name = coalesce($2, name),
+           overlay = coalesce($3, overlay),
+           pine_source = case when $4::boolean then $5 else pine_source end,
+           code = coalesce($6, code),
+           inputs = coalesce($7::jsonb, inputs),
+           input_values = coalesce($8::jsonb, input_values),
+           enabled = coalesce($9, enabled),
+           updated_at = now()
+         where id = $1
+         returning *`,
+        [
+          input.id,
+          input.name ?? null,
+          input.overlay ?? null,
+          input.pineSource !== undefined,
+          input.pineSource ?? null,
+          input.code ?? null,
+          input.inputs ? JSON.stringify(input.inputs) : null,
+          input.values ? JSON.stringify(input.values) : null,
+          input.enabled ?? null,
+        ],
+      );
+      return rows[0] ? mapCustomIndicatorPg(rows[0]) : null;
+    },
+    async deleteCustomIndicator(id: number) {
+      await init();
+      const result = await pool.query(`delete from custom_indicators where id = $1`, [id]);
+      return (result.rowCount ?? 0) > 0;
+    },
     async listWatchlists() {
       await init();
       return readWatchlists();
@@ -577,6 +651,36 @@ function mapDrawingPg(row: {
   };
 }
 
+function jsonValue<T>(value: T | string): T {
+  return typeof value === "string" ? (JSON.parse(value) as T) : value;
+}
+
+function mapCustomIndicatorPg(row: {
+  id: number | string;
+  name: string;
+  overlay: boolean;
+  pine_source: string | null;
+  code: string;
+  inputs: CustomInputDef[] | string;
+  input_values: CustomInputValues | string;
+  enabled: boolean;
+  created_at: Date | string;
+  updated_at: Date | string;
+}): CustomIndicator {
+  return {
+    id: Number(row.id),
+    name: row.name,
+    overlay: row.overlay,
+    pineSource: row.pine_source,
+    code: row.code,
+    inputs: jsonValue(row.inputs),
+    values: jsonValue(row.input_values),
+    enabled: row.enabled,
+    createdAt: new Date(row.created_at).toISOString(),
+    updatedAt: new Date(row.updated_at).toISOString(),
+  };
+}
+
 function mapPushPg(row: {
   id: number;
   endpoint: string;
@@ -653,3 +757,4 @@ function sslOption(connectionString: string): pg.ConnectionConfig["ssl"] {
   if (/sslmode=/.test(connectionString)) return undefined;
   return { rejectUnauthorized: false };
 }
+
