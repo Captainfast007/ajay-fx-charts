@@ -6,6 +6,10 @@ import { AlertPanel } from "@/components/AlertPanel";
 import { BodyHighlighterDialog } from "@/components/BodyHighlighterDialog";
 import { DrawingToolbar } from "@/components/drawings/DrawingToolbar";
 import { ExplorePanel } from "@/components/ExplorePanel";
+import { ChartBar } from "@/components/mobile/ChartBar";
+import { ChartOverlay } from "@/components/mobile/ChartOverlay";
+import { IndicatorsSheet, MoreSheet, SymbolSheet, TimeframeSheet, type IndicatorKey } from "@/components/mobile/ChartSheets";
+import { monogram } from "@/components/mobile/shared";
 import { useDrawings } from "@/components/drawings/useDrawings";
 import { PriceChart } from "@/components/PriceChart";
 import { ProfilePanel } from "@/components/ProfilePanel";
@@ -61,6 +65,7 @@ type Settings = {
 
 type SidePanel = "watch" | "alerts";
 type MobileTab = "watch" | "chart" | "alerts" | "explore" | "profile";
+type MobileSheet = "symbol" | "timeframe" | "indicators" | "more";
 
 const PANEL_KEY = "ajay-fx.panel";
 const WIDTH_KEY = "ajay-fx.panelWidth";
@@ -108,6 +113,11 @@ export function ChartApp() {
   const [panel, setPanel] = useState<SidePanel | null>(null);
   const [dockWidth, setDockWidth] = useState(320);
   const [tab, setTab] = useState<MobileTab>("chart");
+  const [sheet, setSheet] = useState<MobileSheet | null>(null);
+  const [drawOpen, setDrawOpen] = useState(false);
+  const [resetN, setResetN] = useState(0);
+  const [toast, setToast] = useState("");
+  const placingFromSheet = useRef(false);
   const [lists, setLists] = useState<WatchlistRecord[]>([]);
   const [activeListId, setActiveListId] = useState<number | null>(null);
   const [listsReady, setListsReady] = useState(false);
@@ -435,6 +445,28 @@ export function ChartApp() {
   const shown = crosshair ?? last ?? null;
   const change = quote ? changePercent(quote.price, quote.previousClose) : null;
   const showVolume = painted.some((candle) => candle.volume != null && candle.volume > 0);
+  const previousClose = quote?.previousClose;
+  const move = quote && typeof previousClose === "number" ? quote.price - previousClose : null;
+  const changeText =
+    move != null && change != null ? `${move >= 0 ? "+" : "−"}${formatPrice(symbol, Math.abs(move))} (${formatPercent(change)})` : "";
+  const legend = [
+    ...(showVolume ? ["Vol"] : []),
+    ...(indicators.sma ? [`SMA ${indicators.smaLength}`] : []),
+    ...(indicators.ema ? [`EMA ${indicators.emaLength}`] : []),
+    ...(indicators.rsi ? [`RSI ${indicators.rsiLength}`] : []),
+    ...(indicators.body.enabled ? ["Body %"] : []),
+  ];
+  const ohlc = crosshair
+    ? {
+        time: formatIst(crosshair.time),
+        open: formatPrice(symbol, crosshair.open),
+        high: formatPrice(symbol, crosshair.high),
+        low: formatPrice(symbol, crosshair.low),
+        close: formatPrice(symbol, crosshair.close),
+        volume: showVolume && crosshair.volume != null ? String(crosshair.volume) : undefined,
+      }
+    : null;
+  const live = updatedAt != null && Date.now() - updatedAt < 90_000;
 
   async function createAlertAt(level: number) {
     if (!(level > 0)) return;
@@ -454,11 +486,52 @@ export function ChartApp() {
 
   const drawings = useDrawings(symbol, createAlertAt);
 
-  async function createAlert() {
+  useEffect(() => {
+    if (drawings.selectedId != null) setDrawOpen(true);
+  }, [drawings.selectedId]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = window.setTimeout(() => setToast(""), 2200);
+    return () => window.clearTimeout(id);
+  }, [toast]);
+
+  function toggleDraw() {
+    if (drawOpen) drawings.setTool("cursor");
+    setDrawOpen(!drawOpen);
+  }
+
+  function openMore() {
+    if (!price && last) setPrice(formatPrice(symbol, last.close));
+    setSheet("more");
+  }
+
+  function cancelPlace() {
+    setPlaceArmed(false);
+    if (placingFromSheet.current) {
+      placingFromSheet.current = false;
+      setSheet("more");
+    }
+  }
+
+  function toggleIndicator(key: IndicatorKey, on: boolean) {
+    if (key === "body") setIndicators({ ...indicators, body: { ...indicators.body, enabled: on } });
+    else if (key === "sma") setIndicators({ ...indicators, sma: on });
+    else if (key === "ema") setIndicators({ ...indicators, ema: on });
+    else setIndicators({ ...indicators, rsi: on });
+  }
+
+  function setIndicatorLength(key: "sma" | "ema" | "rsi", length: number) {
+    if (key === "sma") setIndicators({ ...indicators, smaLength: length });
+    else if (key === "ema") setIndicators({ ...indicators, emaLength: length });
+    else setIndicators({ ...indicators, rsiLength: length });
+  }
+
+  async function createAlert(): Promise<boolean> {
     const level = Number(price);
     if (!(level > 0)) {
       setError("Type a price, or place it on the chart.");
-      return;
+      return false;
     }
     setError("");
     const response = await fetch("/api/alerts", {
@@ -469,10 +542,11 @@ export function ChartApp() {
     const body = (await response.json()) as { error?: string };
     if (!response.ok) {
       setError(body.error || "Could not create the alert.");
-      return;
+      return false;
     }
     setPlaceArmed(false);
     await refreshAlerts();
+    return true;
   }
 
   async function updateAlert(id: number, patch: Partial<Alert>) {
@@ -675,7 +749,7 @@ export function ChartApp() {
         : "UTC buckets";
 
   return (
-    <div ref={deskRef} className="desk" data-panel={panel ?? "none"} data-tab={tab}>
+    <div ref={deskRef} className="desk" data-panel={panel ?? "none"} data-tab={tab} data-draw={drawOpen ? "on" : "off"}>
       <header className="topbar">
         <div className="brand">
           <strong>AJAY FX</strong>
@@ -808,7 +882,7 @@ export function ChartApp() {
               bodyHighlight={indicators.body}
               alerts={alerts.filter((alert) => alert.symbol === symbol)}
               symbol={symbol}
-              resetKey={`${symbol}:${interval}`}
+              resetKey={`${symbol}:${interval}:${resetN}`}
               placeArmed={placeArmed}
               drawings={drawings.drawings}
               tool={drawings.tool}
@@ -831,17 +905,124 @@ export function ChartApp() {
               onPlacePrice={(next) => {
                 setPrice(formatPrice(symbol, next));
                 setPlaceArmed(false);
+                if (placingFromSheet.current) {
+                  placingFromSheet.current = false;
+                  setSheet("more");
+                }
               }}
             />
           ) : null}
           {ready && painted.length === 0 && !error ? <div className="overlay">Loading candles…</div> : null}
+          <ChartOverlay
+            title={instrument && instrument.category !== "forex" ? instrument.name : formatPair(symbol)}
+            badge={monogram(symbol)}
+            live={live}
+            price={quote ? formatPrice(symbol, quote.price) : last ? formatPrice(symbol, last.close) : "—"}
+            change={changeText}
+            tone={change == null ? "flat" : change >= 0 ? "up" : "down"}
+            legend={legend}
+            ohlc={ohlc}
+            canUndo={drawings.canUndo}
+            placing={placeArmed}
+            onUndo={() => void drawings.undo()}
+            onLatest={() => setResetN((n) => n + 1)}
+            onCancelPlace={cancelPlace}
+          />
         </div>
+        <ChartBar
+          symbol={symbol}
+          interval={interval}
+          drawOpen={drawOpen}
+          hasAlert={alerts.some((alert) => alert.symbol === symbol && alert.enabled)}
+          onSymbol={() => setSheet("symbol")}
+          onTimeframe={() => setSheet("timeframe")}
+          onDraw={toggleDraw}
+          onIndicators={() => setSheet("indicators")}
+          onMore={openMore}
+        />
         {bodyOpen ? (
           <BodyHighlighterDialog
             ranges={indicators.body.ranges}
             onChange={(ranges) => setIndicators({ ...indicators, body: { ...indicators.body, ranges } })}
             onClose={() => setBodyOpen(false)}
           />
+        ) : null}
+        {sheet === "symbol" ? (
+          <SymbolSheet
+            symbols={SYMBOLS}
+            active={symbol}
+            onSelect={(next) => {
+              setSymbol(next);
+              setSheet(null);
+            }}
+            onClose={() => setSheet(null)}
+          />
+        ) : null}
+        {sheet === "timeframe" ? (
+          <TimeframeSheet
+            favourites={favourites}
+            active={interval}
+            onSelect={(next) => {
+              setInterval(next);
+              setSheet(null);
+            }}
+            onChange={setFavourites}
+            onClose={() => setSheet(null)}
+          />
+        ) : null}
+        {sheet === "indicators" ? (
+          <IndicatorsSheet
+            indicators={indicators}
+            onToggle={toggleIndicator}
+            onLength={setIndicatorLength}
+            onBody={() => {
+              setSheet(null);
+              setBodyOpen(true);
+            }}
+            onClose={() => setSheet(null)}
+          />
+        ) : null}
+        {sheet === "more" ? (
+          <MoreSheet
+            symbolLabel={formatPair(symbol)}
+            price={price}
+            direction={direction}
+            repeatMode={repeatMode}
+            magnet={drawings.magnet}
+            fullscreen={fullscreen}
+            error={error}
+            hint={`${alignment} · times in IST${page.provider ? ` · ${page.provider}` : ""}${updatedAt ? ` · updated ${formatIstClock(new Date(updatedAt))}` : ""}`}
+            onPrice={setPrice}
+            onDirection={setDirection}
+            onRepeat={setRepeatMode}
+            onPlace={() => {
+              placingFromSheet.current = true;
+              setPlaceArmed(true);
+              setSheet(null);
+            }}
+            onCreate={() => {
+              void createAlert().then((ok) => {
+                if (!ok) return;
+                setSheet(null);
+                setToast(`Alert set · ${formatPair(symbol)} ${price}`);
+              });
+            }}
+            onMagnet={drawings.setMagnet}
+            onFullscreen={() => {
+              setSheet(null);
+              void toggleFullscreen();
+            }}
+            onClear={() => {
+              void drawings.removeAll();
+              setSheet(null);
+            }}
+            onClose={() => setSheet(null)}
+          />
+        ) : null}
+        {toast ? (
+          <div className="m-toast" role="status">
+            {toast}
+          </div>
         ) : null}
       </main>
       <aside className="slot slot-watch">
