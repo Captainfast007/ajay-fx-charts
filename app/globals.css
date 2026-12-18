@@ -464,60 +464,121 @@ body.chart-fs-lock { overflow: hidden; }
 .adder input { width: 72px; }
 .hint { color: var(--faint); font-size: 12px; }
 .chart-wrap { position: relative; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
-.draw-tools {
+/* Drawings: floating favourites bar + style pill (the "dock") and the Drawings picker panel. */
+.draw-dock {
   position: absolute;
   z-index: 4;
-  left: 8px;
-  top: 8px;
+  left: 12px;
+  bottom: 44px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: rgba(18, 23, 31, 0.94);
-  max-height: calc(100% - 16px);
-  overflow: auto;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0;
+  max-width: calc(100% - 24px);
 }
+.draw-tools, .draw-style {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 14px;
+  background: #1d1d1d;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+.draw-style[data-idle="true"] { display: none; }
 .draw-btn {
-  width: 32px;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #d1d4dc;
+  font-size: 17px;
+  touch-action: manipulation;
+}
+.draw-btn:disabled { opacity: 0.35; }
+.draw-btn.on { background: #2c2c2e; color: #5b8cff; }
+.draw-btn:hover:not(:disabled) { color: #fff; }
+.draw-open { color: #b2b5be; }
+.draw-color { flex: none; display: grid; place-items: center; }
+.draw-color input { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: transparent; }
+.draw-width, .draw-label {
+  width: 56px;
   height: 32px;
+  background: #2c2c2e;
+  color: #fff;
   border: 0;
   border-radius: 8px;
-  background: transparent;
-  color: var(--muted);
+  padding: 0 4px;
+  font-size: 12px;
+  text-align: center;
 }
-.draw-btn.on { background: var(--accent); color: #fff; }
-.draw-btn:hover { color: var(--text); }
-.draw-color input { width: 28px; height: 28px; padding: 0; border: 0; background: transparent; }
-.draw-width, .draw-label {
-  width: 64px;
-  background: #0e131a;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 4px;
+.draw-opacity { width: 100%; }
+.draw-fly {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 176px;
+  padding: 10px;
+  border-radius: 14px;
+  background: #1d1d1d;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
 }
-.draw-opacity { width: 64px; }
+.draw-fly .draw-label { width: 100%; height: 36px; font-size: 16px; text-align: left; padding: 0 10px; }
 .alert-from-line { color: var(--brass); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-@media (max-width: 800px) {
-  .draw-tools {
-    top: auto;
-    bottom: 8px;
-    left: 8px;
-    right: 8px;
-    width: auto;
-    max-width: calc(100% - 16px);
-    max-height: 88px;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    overflow-x: hidden;
-    overflow-y: auto;
-  }
-  .draw-btn { flex: 0 0 32px; }
-  .draw-width, .draw-label, .draw-opacity { flex: 0 1 72px; width: auto; max-width: 88px; }
+
+/* Drawings picker panel */
+.dp {
+  --dp-star-off: #4b4f5b; /* set to transparent to show stars only once a tool is starred */
+  position: absolute;
+  z-index: 9;
+  left: 10px;
+  bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  width: min(365px, calc(100% - 20px));
+  max-height: calc(100% - 20px);
+  border-radius: 22px;
+  background: #1c1c1e;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.6);
+  color: #fff;
 }
+.dp-head { position: relative; flex: none; display: flex; align-items: center; justify-content: center; height: 76px; padding: 14px 16px 0; }
+.dp-head h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: 0; }
+.dp-close {
+  position: absolute;
+  top: 16px;
+  right: 14px;
+  width: 43px;
+  height: 43px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #2c2c2e;
+  color: #fff;
+}
+.dp-tabs { flex: none; display: flex; gap: 4px; padding: 0 10px 12px; overflow-x: auto; scrollbar-width: none; overscroll-behavior: contain; }
+.dp-tabs::-webkit-scrollbar { display: none; }
+.dp-tab { flex: none; height: 31px; padding: 0 16px; border: 0; border-radius: 16px; background: transparent; color: #8e8e93; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.dp-tab.on { background: #2c2c2e; color: #fff; }
+.dp-grid { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 70px; gap: 8px; padding: 4px 16px 18px; overflow-y: auto; overscroll-behavior: contain; align-content: start; }
+.dp-card { position: relative; min-width: 0; border-radius: 14px; background: #2c2c2e; }
+.dp-card[data-active="true"] { box-shadow: inset 0 0 0 1.5px #5b8cff; }
+.dp-pick { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 0 4px; border: 0; border-radius: 14px; background: transparent; color: #d1d4dc; touch-action: manipulation; }
+.dp-icon { display: grid; place-items: center; height: 24px; }
+.dp-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; line-height: 1.1; color: #d1d4dc; }
+.dp-star { position: absolute; top: 2px; right: 2px; width: 32px; height: 32px; display: grid; place-items: center; border: 0; background: transparent; color: var(--dp-star-off); touch-action: manipulation; }
+.dp-star[data-on="true"] { color: #ff9800; }
 .chart { position: absolute; inset: 0; }
 .chart,
 .chart-canvas,
@@ -781,8 +842,6 @@ body.chart-fs-lock { overflow: hidden; }
 /* Mobile Chart tab: TradingView-style full-bleed chart with floating chrome.
    Everything below is hidden at 768px and wider, so the desktop layout is unchanged. */
 .m-overlay, .m-corner, .m-place, .m-bar, .m-sheet-back, .m-toast { display: none; }
-.draw-grip { display: none; }
-.draw-fly { display: contents; }
 @media (max-width: 767px) {
   .topbar, .toolbar, .readout { display: none; }
   .stage { background: #000; }
@@ -824,18 +883,11 @@ body.chart-fs-lock { overflow: hidden; }
   .m-pill-tools button.on { color: #5b8cff; }
   .m-dot { position: absolute; top: 12px; right: 11px; width: 9px; height: 9px; border-radius: 50%; background: var(--down); }
 
-  .desk[data-draw="off"] .draw-tools { display: none; }
-  .draw-tools { top: 190px; bottom: auto; left: 10px; right: auto; width: auto; max-width: none; max-height: calc(100% - 200px); flex-direction: column; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 2px; overflow: visible; padding: 0 4px 6px; border: 1px solid #2a2e39; border-radius: 14px; background: #1c1e26; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); }
-  .draw-grip { display: flex; flex: none; align-items: center; justify-content: center; width: 100%; height: 22px; color: #787b86; cursor: grab; touch-action: none; }
-  .draw-sec { display: none; }
-  .draw-btn { flex: 0 0 38px; width: 38px; height: 38px; font-size: 17px; }
-  .draw-btn.on { background: var(--accent); color: #fff; }
-  .draw-color { flex: none; display: grid; place-items: center; }
-  .draw-color input { width: 30px; height: 30px; }
-  .draw-width { flex: none; width: 38px; max-width: none; padding: 4px 0; font-size: 11px; text-align: center; }
-  .draw-fly { position: absolute; left: calc(100% + 8px); top: 22px; display: flex; flex-direction: column; gap: 8px; width: 160px; padding: 10px; border: 1px solid #2a2e39; border-radius: 12px; background: #1c1e26; }
-  .draw-fly .draw-opacity, .draw-fly .draw-label { flex: none; width: 100%; max-width: none; }
-  .draw-fly .draw-label { height: 36px; font-size: 16px; }
+  .desk[data-draw="off"] .draw-dock, .desk[data-draw="off"] .dp { display: none; }
+  .draw-dock { left: 0; right: 0; bottom: 104px; width: max-content; margin-inline: auto; align-items: center; }
+  .draw-open { display: none; }
+  .draw-fly { left: 50%; transform: translateX(-50%); }
+  .dp { left: 8px; bottom: 8px; width: calc(100% - 16px); max-height: calc(100% - 16px); }
 
   .m-sheet-back { position: fixed; inset: 0; z-index: 90; display: flex; align-items: flex-end; background: rgba(0, 0, 0, 0.6); }
   .m-sheet { width: 100%; max-height: 82dvh; display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); border-radius: 18px 18px 0 0; background: #131722; animation: m-up 0.22s ease-out; }
@@ -878,3 +930,4 @@ body.chart-fs-lock { overflow: hidden; }
   .m-sheet .tf-mobile > .tf-custom input { font-size: 16px; }
   .m-toast { position: fixed; z-index: 95; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); display: block; transform: translateX(-50%); padding: 10px 16px; border-radius: 999px; background: #2a2e39; color: #fff; font-size: 14px; pointer-events: none; }
 }
+
