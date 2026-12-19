@@ -141,6 +141,7 @@ export function ChartApp() {
   const [customPanelOpen, setCustomPanelOpen] = useState(false);
   const [studioHidden, setStudioHidden] = useState(false);
   const [resetN, setResetN] = useState(0);
+  const [symbolReq, setSymbolReq] = useState(0);
   const [deskGrid, setDeskGrid] = useState(false);
   const [toast, setToast] = useState("");
   const placingFromSheet = useRef(false);
@@ -826,7 +827,7 @@ export function ChartApp() {
     if (!pseudoFs) return;
     document.body.classList.add("chart-fs-lock");
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPseudoFs(false);
+      if (event.key === "Escape" && !event.defaultPrevented) setPseudoFs(false);
     };
     window.addEventListener("keydown", onKey);
     return () => {
@@ -1039,14 +1040,64 @@ export function ChartApp() {
     onDelete: deleteCustom,
   };
 
+  // Desktop keyboard shortcuts (>= 768px). One capture-phase listener so Escape is
+  // consumed in a fixed order (popover -> alert placement -> overlay) before the
+  // pseudo-fullscreen handler sees it (that one skips defaultPrevented events).
+  const shortcutRef = useRef({ blocked: false, placeArmed: false, deskView: "chart" as DesktopView, cancelPlace, toggleFullscreen });
+  shortcutRef.current = { blocked: Boolean(studio) || bodyOpen || customPanelOpen, placeArmed, deskView, cancelPlace, toggleFullscreen };
+
   useEffect(() => {
-    if (deskView === "chart") return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setDeskView("chart");
+      if (!window.matchMedia("(min-width: 768px)").matches) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName;
+      const inField = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(target?.isContentEditable);
+      if (inField && !(event.key === "Escape" && document.querySelector(".d-pop"))) return;
+      const cur = shortcutRef.current;
+      if (cur.blocked) return;
+      if (event.key === "Escape") {
+        if (document.querySelector(".d-pop")) {
+          // The popover closes itself on this same keypress; just keep everything else open.
+          event.preventDefault();
+        } else if (cur.placeArmed) {
+          event.preventDefault();
+          cur.cancelPlace();
+        } else if (cur.deskView !== "chart") {
+          event.preventDefault();
+          setDeskView("chart");
+        }
+        return;
+      }
+      if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyR") {
+        event.preventDefault();
+        setResetN((n) => n + 1);
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const toggleView = (view: DesktopView) => setDeskView((current) => (current === view ? "chart" : view));
+      switch (event.key.toLowerCase()) {
+        case "/":
+          event.preventDefault();
+          setSymbolReq((n) => n + 1);
+          break;
+        case "w":
+          toggleView("watch");
+          break;
+        case "a":
+          toggleView("alerts");
+          break;
+        case "i":
+          toggleView("indicators");
+          break;
+        case "f":
+          void cur.toggleFullscreen();
+          break;
+        default:
+      }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [deskView]);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
 
   return (
     <div ref={deskRef} className="desk" data-panel={panel ?? "none"} data-tab={tab} data-draw={drawOpen ? "on" : "off"} data-dview={deskView}>
@@ -1085,6 +1136,7 @@ export function ChartApp() {
                 ×
               </button>
             </div>
+            <div className="d-view-body">
             {deskView === "watch" ? (
               <Watchlist
                 lists={lists}
@@ -1166,6 +1218,7 @@ export function ChartApp() {
             {deskView === "profile" ? (
               <ProfilePanel webhookUrl={webhookUrl} onWebhook={(url) => void saveWebhook(url)} onSignOut={() => void logout()} />
             ) : null}
+            </div>
           </div>
         ) : null}
         <div className="toolbar">
@@ -1358,6 +1411,7 @@ export function ChartApp() {
           />
         </div>
         <DesktopBottomBar
+          symbolRequest={symbolReq}
           symbol={symbol}
           symbols={SYMBOLS}
           interval={interval}

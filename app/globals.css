@@ -1180,3 +1180,46 @@ body.chart-fs-lock { overflow: hidden; }
   .d-grip { display: grid; place-items: center; width: 18px; height: 40px; color: #6b6b6b; cursor: grab; font-size: 16px; letter-spacing: -2px; touch-action: none; }
   .dp { bottom: 78px; max-height: calc(100% - 90px); }
 }
+
+/* ===== Desktop M4: overlay drawers, dialogs, polish, responsive (desktop only) ===== */
+@media (min-width: 768px) {
+  /* Right slide-over drawers (chart stays visible and usable to the left). */
+  .d-view { top: 68px; right: 12px; bottom: 78px; width: min(380px, 40vw); background: #0b0b0d; border: 1px solid #1f1f1f;
+    border-radius: 16px; overflow: hidden; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6); animation: d-slide 180ms ease-out; }
+  @keyframes d-slide { from { transform: translateX(16px); opacity: 0; } }
+  .d-view-head { flex: none; height: 48px; padding: 0 8px 0 16px; }
+  .d-view-head h2 { font-size: 16px; }
+  .d-view-close { width: 36px; height: 36px; border-radius: 50%; background: #1f1f1f; color: #fff; }
+  .d-view-close:hover { background: #2c2c2e; }
+  .d-view-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+  .d-view .wl, .d-view .alist, .d-view .screen-body, .d-view .wl-search { background: #0b0b0d; }
+  .d-view .alert, .d-view .alist-row, .d-view .set-group, .d-view .d-ind { border-color: #1f1f1f; }
+
+  /* Pine Studio, custom indicators and Body % dialogs. */
+  .pine-studio-back, .pine-panel-back, .modal-back { background: rgba(0, 0, 0, 0.6); }
+  .pine-studio, .pine-panel, .modal { background: #141414; }
+
+  /* Drawings picker clears the bottom bar and the favourites bar. */
+  .dp { bottom: 78px; left: 72px; max-height: calc(100% - 150px); }
+}
+
+@media (min-width: 768px) and (max-width: 999px) {
+  .d-nav-btn { padding: 0 12px; font-size: 14px; }
+  .d-bottom-left { left: 10px; padding: 0 4px 0 6px; }
+  .d-bottom-left button { padding: 0 7px; font-size: 14px; }
+  .d-bottom-center { padding: 0 4px; }
+  .d-bottom-center button { width: 42px; height: 42px; }
+  .d-bottom-right { right: 10px; width: 46px; height: 46px; }
+  .d-view { width: min(340px, 46vw); }
+  .d-hud { max-width: max(140px, calc(50vw - 230px)); }
+  .d-hud-title, .d-hud-row, .d-hud-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+@media (min-width: 768px) and (max-height: 640px) {
+  .d-view { top: 60px; bottom: 70px; }
+  .d-pop { max-height: 50vh; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .d-view { animation: none; }
+}

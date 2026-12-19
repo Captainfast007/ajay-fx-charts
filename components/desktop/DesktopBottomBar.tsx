@@ -2,12 +2,14 @@
 
 // Floating bottom controls (desktop only; hidden by CSS below 768px).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { IndicatorsIcon, LatestIcon, MoreIcon, PencilIcon, UndoIcon, monogram } from "@/components/mobile/shared";
 import { MorePopover, SymbolPopover, TimeframePopover } from "@/components/desktop/DesktopPopovers";
 import { formatPair } from "@/lib/pairs";
 
 export type DesktopBottomBarProps = {
+  /** Increment to open the symbol popover (the "/" shortcut). */
+  symbolRequest?: number;
   symbol: string;
   symbols: readonly string[];
   interval: string;
@@ -43,6 +45,10 @@ export function DesktopBottomBar(p: DesktopBottomBarProps) {
   const [pop, setPop] = useState<Pop>(null);
   const toggle = (next: Exclude<Pop, null>) => setPop((current) => (current === next ? null : next));
   const close = () => setPop(null);
+  const { symbolRequest } = p;
+  useEffect(() => {
+    if (symbolRequest) setPop("symbol");
+  }, [symbolRequest]);
 
   return (
     <>
