@@ -1075,3 +1075,161 @@ body.chart-fs-lock { overflow: hidden; }
 .ws-live[data-status="connecting"] i { background: #e2b657; }
 @keyframes ws-pulse { 0% { box-shadow: 0 0 0 0 rgba(38, 166, 154, 0.55); } 100% { box-shadow: 0 0 0 6px rgba(38, 166, 154, 0); } }
 @media (prefers-reduced-motion: reduce) { .ws-live[data-status="connected"] i { animation: none; } }
+
+/* ===== Desktop redesign (TradingView-style full-bleed). Desktop only. ===== */
+.d-nav, .d-hud, .d-bottom, .d-view, .d-pop, .d-grip { display: none; }
+@media (min-width: 768px) {
+  /* Hide the old desktop chrome (still rendered for mobile). */
+  .topbar, .toolbar, .readout, .rail, .slot, .chart-fs { display: none; }
+
+  /* Black full-bleed canvas. */
+  .desk, .workspace, .stage, .chart-wrap { background: #000; }
+
+  /* Top-center floating pill navigation. */
+  .d-nav { position: absolute; z-index: 20; top: 12px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 2px; height: 44px; padding: 4px; border-radius: 999px;
+    background: rgba(31, 31, 31, 0.92); backdrop-filter: blur(12px); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); }
+  .d-nav-btn { height: 36px; padding: 0 20px; border: 0; border-radius: 999px; background: transparent;
+    color: #d1d4dc; font-size: 15px; font-weight: 500; white-space: nowrap; }
+  .d-nav-btn:hover { color: #fff; }
+  .d-nav-btn.on { background: #0a0a0a; color: #fff; font-weight: 600; }
+
+  /* Right-side view overlays (M4 polishes these). */
+  .d-view { display: flex; position: absolute; z-index: 18; top: 68px; right: 12px; bottom: 12px; width: min(380px, 40vw);
+    flex-direction: column; background: #0b0b0d; border: 1px solid #1f1f1f; border-radius: 16px; overflow: auto; }
+  .d-view-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid #1f1f1f; }
+  .d-view-head h2 { margin: 0; font-size: 15px; font-weight: 600; color: #fff; }
+  .d-view-close { width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: #d1d4dc; font-size: 20px; line-height: 1; }
+  .d-view-close:hover { background: #1f1f1f; color: #fff; }
+  .d-view .screen-title { display: none; }
+  .d-ind { display: flex; flex-direction: column; gap: 14px; padding: 12px 14px; }
+  .d-ind-list { display: flex; flex-direction: column; gap: 10px; }
+  .d-ind-row { display: flex; align-items: center; gap: 8px; color: #d1d4dc; font-size: 14px; }
+  .d-ind-row > span { flex: 1; }
+  .d-ind-row label { display: flex; align-items: center; gap: 8px; flex: 1; }
+  .d-ind-row input[type="number"] { width: 64px; }
+
+  /* Top-left transparent HUD (M2). Container ignores pointer events so the chart stays pannable. */
+  .d-hud { display: flex; position: absolute; z-index: 6; top: 12px; left: 12px; max-width: max(160px, min(520px, calc(50vw - 252px)));
+    flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; }
+  .d-hud button { pointer-events: auto; }
+  .d-hud-title { display: flex; align-items: center; gap: 8px; max-width: 100%; color: #d1d4dc; font-size: 14px; }
+  .d-hud-title strong { color: #fff; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .d-hud-meta { white-space: nowrap; color: #b2b5be; }
+  .d-hud-badge { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--brass); color: #1a1406; font-size: 10px; font-weight: 700; }
+  .d-hud-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #787b86; }
+  .d-hud-dot[data-live="true"] { background: #26a69a; }
+  .d-hud .ws-live { margin-left: 0; flex: none; }
+  .d-hud-price { font-size: 14px; font-variant-numeric: tabular-nums; color: #b2b5be; }
+  .d-hud-price b { font-weight: 500; }
+  .d-hud-price.up { color: var(--up); }
+  .d-hud-price.down { color: var(--down); }
+  .d-hud-ohlc { font-family: var(--font-mono), monospace; font-size: 12px; color: #b2b5be; }
+  .d-hud-ohlc strong { color: #fff; font-weight: 500; }
+  .d-hud-row { display: flex; align-items: center; gap: 6px; color: #b2b5be; font-size: 14px; }
+  .d-hud-label { margin-right: 4px; }
+  .d-hud-act { width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: #b2b5be; opacity: 0; }
+  .d-hud-row:hover .d-hud-act, .d-hud-act:focus-visible { opacity: 1; }
+  .d-hud-act:hover { color: #fff; }
+  .d-hud-toggle { width: 30px; height: 24px; display: grid; place-items: center; padding: 0;
+    border: 1px solid #3a3d47; border-radius: 5px; background: #000; color: #d1d4dc; }
+
+  /* Floating bottom controls (M3). */
+  .d-bottom { display: block; position: absolute; z-index: 15; left: 0; right: 0; bottom: 14px; height: 52px; pointer-events: none; }
+  .d-bottom > * { pointer-events: auto; position: absolute; bottom: 0; }
+  .d-bottom-left { left: 16px; display: flex; align-items: center; height: 52px; padding: 0 6px 0 8px; border-radius: 999px; background: rgba(45, 45, 45, 0.94); }
+  .d-bottom-badge { flex: none; width: 30px; height: 30px; display: grid; place-items: center; margin-right: 4px; border-radius: 50%; background: var(--brass); color: #1a1406; font-size: 11px; font-weight: 700; }
+  .d-bottom-left button { height: 100%; padding: 0 10px; border: 0; background: transparent; color: #fff; font-weight: 600; font-size: 16px; }
+  .d-bottom-left button:hover { color: #5b8cff; }
+  .d-bottom-center { left: 50%; transform: translateX(-50%); display: flex; align-items: center; height: 52px; padding: 0 6px;
+    border-radius: 999px; background: rgba(45, 45, 45, 0.94); backdrop-filter: blur(12px); }
+  .d-bottom-center button { position: relative; width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #dbdbdb; }
+  .d-bottom-center button:hover { color: #fff; }
+  .d-bottom-center button.on { color: #5b8cff; background: #2c2c2e; }
+  .d-dot { position: absolute; top: 11px; right: 11px; width: 8px; height: 8px; border-radius: 50%; background: #f23645; }
+  .d-bottom-right { right: 16px; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(45, 45, 45, 0.94); color: #dbdbdb; }
+  .d-bottom-right:disabled { opacity: 0.4; }
+
+  /* Popovers open upward from the bottom bar. */
+  .d-pop { position: absolute; z-index: 30; left: 16px; bottom: 88px; min-width: 260px; max-width: 340px; max-height: 60vh; overflow: auto; display: flex; flex-direction: column;
+    border-radius: 16px; background: #141414; border: 1px solid #242424; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6); color: #fff; }
+  .d-pop[data-pop="more"] { left: 50%; transform: translateX(-50%); }
+  .d-pop-input { margin: 10px; padding: 8px 10px; border: 1px solid #2a2a2a; border-radius: 10px; background: #0b0b0d; color: #fff; font-size: 14px; }
+  .d-pop-list { display: flex; flex-direction: column; padding: 0 6px 8px; overflow: auto; }
+  .d-pop-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; color: #fff; text-align: left; }
+  .d-pop-row:hover { background: #1f1f1f; }
+  .d-pop-row.on { background: #2c2c2e; }
+  .d-pop-badge { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--brass); color: #1a1406; font-size: 10px; font-weight: 700; }
+  .d-pop-name { display: flex; flex-direction: column; min-width: 0; }
+  .d-pop-name small { color: #8e8e93; }
+  .d-pop-empty, .d-pop-error { margin: 0; padding: 8px 14px; color: #8e8e93; font-size: 13px; }
+  .d-pop-error { color: #f23645; }
+  .d-pop-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px; }
+  .d-pop-chip { height: 32px; padding: 0 14px; border: 0; border-radius: 16px; background: #1f1f1f; color: #d1d4dc; font-size: 14px; font-weight: 600; }
+  .d-pop-chip.on { background: #2c2c2e; color: #5b8cff; }
+  .d-pop-custom { display: flex; align-items: center; gap: 6px; padding: 0 12px 12px; }
+  .d-pop-custom .d-pop-input { flex: 1; margin: 0; min-width: 0; }
+  .d-pop-add { height: 34px; padding: 0 14px; border: 0; border-radius: 10px; background: #2c2c2e; color: #fff; font-weight: 600; }
+  .d-pop-item { padding: 12px 16px; border: 0; background: transparent; color: #fff; text-align: left; font-size: 14px; }
+  .d-pop-item:hover { background: #1f1f1f; }
+  .d-pop-info { display: flex; flex-direction: column; gap: 2px; padding: 10px 16px 12px; border-top: 1px solid #242424; color: #8e8e93; font-size: 12px; }
+
+  /* Favourites drawing bar: left/top only (the dock drag writes an inline transform). */
+  .draw-dock { left: 16px; top: 38%; bottom: auto; }
+  .draw-tools { background: rgba(29, 29, 29, 0.94); border-radius: 14px; padding: 4px 6px; }
+  .d-grip { display: grid; place-items: center; width: 18px; height: 40px; color: #6b6b6b; cursor: grab; font-size: 16px; letter-spacing: -2px; touch-action: none; }
+  .dp { bottom: 78px; max-height: calc(100% - 90px); }
+}
+
+/* ===== Desktop M4: overlay drawers, dialogs, polish, responsive (desktop only) ===== */
+@media (min-width: 768px) {
+  /* Right slide-over drawers (chart stays visible and usable to the left). */
+  .d-view { top: 68px; right: 12px; bottom: 78px; width: min(380px, 40vw); background: #0b0b0d; border: 1px solid #1f1f1f;
+    border-radius: 16px; overflow: hidden; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6); animation: d-slide 180ms ease-out; }
+  @keyframes d-slide { from { transform: translateX(16px); opacity: 0; } }
+  .d-view-head { flex: none; height: 48px; padding: 0 8px 0 16px; }
+  .d-view-head h2 { font-size: 16px; }
+  .d-view-close { width: 36px; height: 36px; border-radius: 50%; background: #1f1f1f; color: #fff; }
+  .d-view-close:hover { background: #2c2c2e; }
+  .d-view-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+  .d-view .wl, .d-view .alist, .d-view .screen-body, .d-view .wl-search { background: #0b0b0d; }
+  .d-view .alert, .d-view .alist-row, .d-view .set-group, .d-view .d-ind { border-color: #1f1f1f; }
+
+  /* Pine Studio, custom indicators and Body % dialogs. */
+  .pine-studio-back, .pine-panel-back, .modal-back { background: rgba(0, 0, 0, 0.6); }
+  .pine-studio, .pine-panel, .modal { background: #141414; }
+
+  /* Drawings picker clears the bottom bar and the favourites bar. */
+  .dp { bottom: 78px; left: 72px; max-height: calc(100% - 150px); }
+}
+
+@media (min-width: 768px) and (max-width: 999px) {
+  .d-nav-btn { padding: 0 12px; font-size: 14px; }
+  .d-bottom-left { left: 10px; padding: 0 4px 0 6px; }
+  .d-bottom-left button { padding: 0 7px; font-size: 14px; }
+  .d-bottom-center { padding: 0 4px; }
+  .d-bottom-center button { width: 42px; height: 42px; }
+  .d-bottom-right { right: 10px; width: 46px; height: 46px; }
+  .d-view { width: min(340px, 46vw); }
+  .d-hud { max-width: max(140px, calc(50vw - 230px)); }
+  .d-hud-title, .d-hud-row, .d-hud-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+@media (min-width: 768px) and (max-height: 640px) {
+  .d-view { top: 60px; bottom: 70px; }
+  .d-pop { max-height: 50vh; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .d-view { animation: none; }
+}
+
+/* ===== Desktop: keep the chart time axis clear of the floating bottom bar (desktop only) ===== */
+@media (min-width: 768px) {
+  /* Bottom bar: 14px offset + 52px tall = 66px; reserve 76px so the time-axis labels end above it. */
+  .stage { padding-bottom: 76px; }
+}
+@media (min-width: 768px) and (max-width: 999px) {
+  /* Bottom pills shrink to 46px on narrow desktop widths. */
+  .stage { padding-bottom: 70px; }
+}

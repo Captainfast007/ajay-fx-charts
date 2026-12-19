@@ -6,6 +6,9 @@ import { AlertPanel } from "@/components/AlertPanel";
 import { BodyHighlighterDialog } from "@/components/BodyHighlighterDialog";
 import { DrawingToolbar } from "@/components/drawings/DrawingToolbar";
 import { ExplorePanel } from "@/components/ExplorePanel";
+import { DesktopBottomBar } from "@/components/desktop/DesktopBottomBar";
+import { DesktopHud, type HudIndicatorRow } from "@/components/desktop/DesktopHud";
+import { DesktopNav, type DesktopView } from "@/components/desktop/DesktopNav";
 import { ChartBar } from "@/components/mobile/ChartBar";
 import { ChartOverlay } from "@/components/mobile/ChartOverlay";
 import { IndicatorsSheet, MoreSheet, SymbolSheet, TimeframeSheet, type IndicatorKey } from "@/components/mobile/ChartSheets";
@@ -13,7 +16,7 @@ import { monogram } from "@/components/mobile/shared";
 import { useDrawings } from "@/components/drawings/useDrawings";
 import { PriceChart } from "@/components/PriceChart";
 import { PineStudioModal, type StudioDraft } from "@/components/indicators/PineStudioModal";
-import { CustomIndicatorsPanel } from "@/components/indicators/CustomIndicatorList";
+import { CustomIndicatorList, CustomIndicatorsPanel } from "@/components/indicators/CustomIndicatorList";
 import type { CustomIndicator, CustomInputValues } from "@/lib/indicators/types";
 import type { CustomIndicatorLegendItem } from "@/components/mobile/ChartOverlay";
 import { ProfilePanel } from "@/components/ProfilePanel";
@@ -95,6 +98,8 @@ export function ChartApp() {
   const [favourites, setFavourites] = useState<string[]>(DEFAULT_FAVOURITES);
   const [indicators, setIndicators] = useState<IndicatorPrefs>(DEFAULT_INDICATORS);
   const [bodyOpen, setBodyOpen] = useState(false);
+  // Desktop (>= 768px) view overlay; separate from the mobile `tab`.
+  const [deskView, setDeskView] = useState<DesktopView>("chart");
   const [webhookUrl, setWebhookUrl] = useState("");
   const [quotes, setQuotes] = useState<Quote[]>(() => recallQuotes());
   const [candles, setCandles] = useState<Candle[]>([]);
@@ -136,6 +141,8 @@ export function ChartApp() {
   const [customPanelOpen, setCustomPanelOpen] = useState(false);
   const [studioHidden, setStudioHidden] = useState(false);
   const [resetN, setResetN] = useState(0);
+  const [symbolReq, setSymbolReq] = useState(0);
+  const [deskGrid, setDeskGrid] = useState(false);
   const [toast, setToast] = useState("");
   const placingFromSheet = useRef(false);
   const [lists, setLists] = useState<WatchlistRecord[]>([]);
@@ -623,6 +630,49 @@ export function ChartApp() {
     ...(previewIndicator ? [{ id: "preview", name: `${previewIndicator.name} (preview)`, ...(customErrors.preview ? { error: customErrors.preview } : {}) }] : []),
   ];
 
+  // Desktop HUD rows (M2): built-ins first, then enabled custom indicators, then the preview.
+  const hudRows: HudIndicatorRow[] = [
+    ...(["sma", "ema", "rsi"] as const)
+      .filter((key) => indicators[key])
+      .map((key) => ({
+        key,
+        label: `${key.toUpperCase()} ${indicators[`${key}Length` as "smaLength" | "emaLength" | "rsiLength"]}`,
+        onToggleVisible: () => toggleIndicator(key, false),
+        onSettings: () => setDeskView("indicators"),
+        onRemove: () => toggleIndicator(key, false),
+      })),
+    ...(indicators.body.enabled
+      ? [
+          {
+            key: "body",
+            label: "Body %",
+            onToggleVisible: () => toggleIndicator("body", false),
+            onSettings: () => setBodyOpen(true),
+            onRemove: () => toggleIndicator("body", false),
+          },
+        ]
+      : []),
+    ...customIndicators
+      .filter((item) => item.enabled)
+      .map((item) => ({
+        key: `custom:${item.id}`,
+        label: item.name,
+        ...(customErrors[String(item.id)] ? { error: customErrors[String(item.id)] } : {}),
+        onToggleVisible: () => void patchCustom(item, { enabled: false }).then((message) => { if (message) setToast(message); }),
+        onSettings: () => setStudio({ editing: item }),
+        onRemove: () => void patchCustom(item, { enabled: false }).then((message) => { if (message) setToast(message); }),
+      })),
+    ...(previewIndicator
+      ? [
+          {
+            key: "preview",
+            label: `${previewIndicator.name} (preview)`,
+            ...(customErrors.preview ? { error: customErrors.preview } : {}),
+          },
+        ]
+      : []),
+  ];
+
   async function createAlertAt(level: number) {
     if (!(level > 0)) return;
     setError("");
@@ -777,7 +827,7 @@ export function ChartApp() {
     if (!pseudoFs) return;
     document.body.classList.add("chart-fs-lock");
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPseudoFs(false);
+      if (event.key === "Escape" && !event.defaultPrevented) setPseudoFs(false);
     };
     window.addEventListener("keydown", onKey);
     return () => {
@@ -990,8 +1040,67 @@ export function ChartApp() {
     onDelete: deleteCustom,
   };
 
+  // Desktop keyboard shortcuts (>= 768px). One capture-phase listener so Escape is
+  // consumed in a fixed order (popover -> alert placement -> overlay) before the
+  // pseudo-fullscreen handler sees it (that one skips defaultPrevented events).
+  const shortcutRef = useRef({ blocked: false, placeArmed: false, deskView: "chart" as DesktopView, cancelPlace, toggleFullscreen });
+  shortcutRef.current = { blocked: Boolean(studio) || bodyOpen || customPanelOpen, placeArmed, deskView, cancelPlace, toggleFullscreen };
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!window.matchMedia("(min-width: 768px)").matches) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName;
+      const inField = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(target?.isContentEditable);
+      if (inField && !(event.key === "Escape" && document.querySelector(".d-pop"))) return;
+      const cur = shortcutRef.current;
+      if (cur.blocked) return;
+      if (event.key === "Escape") {
+        if (document.querySelector(".d-pop")) {
+          // The popover closes itself on this same keypress; just keep everything else open.
+          event.preventDefault();
+        } else if (cur.placeArmed) {
+          event.preventDefault();
+          cur.cancelPlace();
+        } else if (cur.deskView !== "chart") {
+          event.preventDefault();
+          setDeskView("chart");
+        }
+        return;
+      }
+      if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyR") {
+        event.preventDefault();
+        setResetN((n) => n + 1);
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const toggleView = (view: DesktopView) => setDeskView((current) => (current === view ? "chart" : view));
+      switch (event.key.toLowerCase()) {
+        case "/":
+          event.preventDefault();
+          setSymbolReq((n) => n + 1);
+          break;
+        case "w":
+          toggleView("watch");
+          break;
+        case "a":
+          toggleView("alerts");
+          break;
+        case "i":
+          toggleView("indicators");
+          break;
+        case "f":
+          void cur.toggleFullscreen();
+          break;
+        default:
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
   return (
-    <div ref={deskRef} className="desk" data-panel={panel ?? "none"} data-tab={tab} data-draw={drawOpen ? "on" : "off"}>
+    <div ref={deskRef} className="desk" data-panel={panel ?? "none"} data-tab={tab} data-draw={drawOpen ? "on" : "off"} data-dview={deskView}>
       <header className="topbar">
         <div className="brand">
           <strong>AJAY FX</strong>
@@ -1016,6 +1125,102 @@ export function ChartApp() {
       </header>
       <div className="workspace">
       <main ref={stageRef} className={pseudoFs ? "stage pseudo-fs" : "stage"}>
+        <DesktopNav view={deskView} onView={setDeskView} />
+        {deskView !== "chart" ? (
+          <div className="d-view" data-view={deskView}>
+            <div className="d-view-head">
+              <h2>
+                {deskView === "watch" ? "Watchlist" : deskView === "alerts" ? "Alerts" : deskView === "indicators" ? "Indicators" : "Profile"}
+              </h2>
+              <button type="button" className="d-view-close" aria-label="Close" onClick={() => setDeskView("chart")}>
+                ×
+              </button>
+            </div>
+            <div className="d-view-body">
+            {deskView === "watch" ? (
+              <Watchlist
+                lists={lists}
+                listId={activeListId}
+                ready={listsReady}
+                quotes={liveQuotes}
+                active={symbol}
+                onSelect={selectSymbol}
+                onSwitch={rememberList}
+                onCreate={(name) => enqueueListWrite(() => writeList("/api/watchlists", "POST", { name }))}
+                onRename={(id, name) => enqueueListWrite(() => writeList(`/api/watchlists/${id}`, "PATCH", { name }))}
+                onDuplicate={(id) => enqueueListWrite(() => writeList("/api/watchlists", "POST", { copyFrom: id }))}
+                onDelete={(id) => enqueueListWrite(() => writeList(`/api/watchlists/${id}`, "DELETE"))}
+                onAdd={addSymbol}
+                onRemove={removeSymbol}
+              />
+            ) : null}
+            {deskView === "alerts" ? (
+              <>
+                <AlertPanel
+                  symbol={symbol}
+                  alerts={alerts}
+                  events={events}
+                  price={price}
+                  direction={direction}
+                  repeatMode={repeatMode}
+                  placeArmed={placeArmed}
+                  webhookUrl={webhookUrl}
+                  onPrice={setPrice}
+                  onDirection={setDirection}
+                  onRepeat={setRepeatMode}
+                  onArm={() => setPlaceArmed((value) => !value)}
+                  onCreate={() => void createAlert()}
+                  onUpdate={(id, patch) => void updateAlert(id, patch)}
+                  onDelete={(id) => void deleteAlert(id)}
+                  onWebhook={(url) => void saveWebhook(url)}
+                  onCheck={() => void checkNow()}
+                  checking={checking}
+                />
+                <AlertList alerts={alerts} onDelete={(id) => void deleteAlert(id)} />
+              </>
+            ) : null}
+            {deskView === "indicators" ? (
+              <div className="d-ind">
+                <div className="d-ind-list">
+                  {(["sma", "ema", "rsi"] as const).map((key) => (
+                    <label key={key} className="d-ind-row">
+                      <input type="checkbox" checked={indicators[key]} onChange={(event) => toggleIndicator(key, event.target.checked)} />
+                      <span>{key.toUpperCase()}</span>
+                      <input
+                        type="number"
+                        min={2}
+                        max={500}
+                        aria-label={`${key.toUpperCase()} length`}
+                        value={indicators[`${key}Length` as "smaLength" | "emaLength" | "rsiLength"]}
+                        onChange={(event) =>
+                          setIndicatorLength(key, clampLength(event.target.value, indicators[`${key}Length` as "smaLength" | "emaLength" | "rsiLength"]))
+                        }
+                      />
+                    </label>
+                  ))}
+                  <div className="d-ind-row">
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={indicators.body.enabled}
+                        onChange={(event) => setIndicators({ ...indicators, body: { ...indicators.body, enabled: event.target.checked } })}
+                      />
+                      <span>Body %</span>
+                    </label>
+                    <button type="button" className="ghost icon-mini" aria-label="Body % settings" onClick={() => setBodyOpen(true)}>
+                      Set
+                    </button>
+                  </div>
+                </div>
+                <CustomIndicatorList {...customListProps} />
+              </div>
+            ) : null}
+            {deskView === "profile" ? (
+              <ProfilePanel webhookUrl={webhookUrl} onWebhook={(url) => void saveWebhook(url)} onSignOut={() => void logout()} />
+            ) : null}
+            </div>
+          </div>
+        ) : null}
         <div className="toolbar">
           <select className="pair-jump" aria-label="Symbol" value={symbol} onChange={(event) => setSymbol(event.target.value)}>
             <SymbolOptions symbols={SYMBOLS} />
@@ -1137,6 +1342,7 @@ export function ChartApp() {
               alerts={alerts.filter((alert) => alert.symbol === symbol)}
               symbol={symbol}
               resetKey={`${symbol}:${interval}:${resetN}`}
+              gridVisible={deskGrid}
               placeArmed={placeArmed}
               drawings={drawings.drawings}
               tool={drawings.tool}
@@ -1173,6 +1379,20 @@ export function ChartApp() {
             />
           ) : null}
           {ready && painted.length === 0 && !error ? <div className="overlay">Loading candles…</div> : null}
+          <DesktopHud
+            title={instrument && instrument.category !== "forex" ? instrument.name : formatPair(symbol)}
+            badge={monogram(symbol)}
+            interval={interval}
+            market={(instrument?.category ?? "forex").toUpperCase()}
+            wsEnabled={Boolean(wsConfig?.enabled)}
+            wsStatus={wsStatus}
+            live={live}
+            price={quote ? formatPrice(symbol, quote.price) : last ? formatPrice(symbol, last.close) : "—"}
+            change={changeText}
+            tone={change == null ? "flat" : change >= 0 ? "up" : "down"}
+            ohlc={ohlc}
+            rows={hudRows}
+          />
           <ChartOverlay
             title={instrument && instrument.category !== "forex" ? instrument.name : formatPair(symbol)}
             badge={monogram(symbol)}
@@ -1190,6 +1410,36 @@ export function ChartApp() {
             onCancelPlace={cancelPlace}
           />
         </div>
+        <DesktopBottomBar
+          symbolRequest={symbolReq}
+          symbol={symbol}
+          symbols={SYMBOLS}
+          interval={interval}
+          favourites={favourites}
+          onSymbol={setSymbol}
+          onInterval={setInterval}
+          onFavourites={setFavourites}
+          drawOpen={drawOpen}
+          onDraw={toggleDraw}
+          onIndicators={() => setDeskView("indicators")}
+          onPine={() => setStudio({ editing: null })}
+          onAlerts={() => setDeskView("alerts")}
+          hasAlert={alerts.some((alert) => alert.symbol === symbol && alert.enabled)}
+          magnet={drawings.magnet}
+          onMagnet={() => drawings.setMagnet(!drawings.magnet)}
+          grid={deskGrid}
+          onGrid={() => setDeskGrid((value) => !value)}
+          fullscreen={fullscreen}
+          onFullscreen={() => void toggleFullscreen()}
+          onLatest={() => setResetN((n) => n + 1)}
+          placing={placeArmed}
+          onPlaceAlert={() => setPlaceArmed((value) => !value)}
+          onClearDrawings={() => void drawings.removeAll()}
+          info={[alignment, page.provider, updatedAt ? formatIstClock(new Date(updatedAt)) : ""].filter(Boolean).join(" · ")}
+          clock={clock}
+          canUndo={drawings.canUndo}
+          onUndo={() => void drawings.undo()}
+        />
         <ChartBar
           symbol={symbol}
           interval={interval}

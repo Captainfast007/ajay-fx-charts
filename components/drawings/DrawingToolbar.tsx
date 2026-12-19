@@ -157,6 +157,7 @@ export function DrawingToolbar(props: Props) {
           ) : null}
         </div>
         <div className="draw-tools" role="toolbar" aria-label="Favorite drawing tools">
+          <span className="d-grip" aria-hidden="true">⠿</span>
           <button type="button" className="draw-btn draw-open" aria-label="All drawing tools" aria-pressed={props.pickerOpen} title="All drawing tools" onClick={props.pickerOpen ? props.onClosePicker : props.onOpenPicker}>
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5z" />
