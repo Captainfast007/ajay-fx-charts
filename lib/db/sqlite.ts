@@ -3,6 +3,7 @@ import path from "path";
 import Database from "better-sqlite3";
 import type { Alert, AlertEvent, Candle, Direction } from "@/lib/types";
 import type { Drawing, DrawingInput, DrawingKind, DrawingPoint } from "@/lib/drawings/model";
+import type { CustomIndicator, CustomIndicatorUpsert, CustomInputDef, CustomInputValues } from "@/lib/indicators/types";
 import { DEFAULT_WATCHLIST_NAME, DEFAULT_WATCHLIST_SYMBOLS, MAX_WATCHLISTS, type Watchlist } from "@/lib/watchlists";
 import type { Coverage, NewAlert, PushDevice, PushDeviceInput, Store } from "@/lib/db/types";
 
@@ -102,6 +103,19 @@ create table if not exists watchlist_symbols (
   primary key (watchlist_id, symbol)
 );
 create index if not exists watchlist_symbols_order_idx on watchlist_symbols (watchlist_id, position);
+
+create table if not exists custom_indicators (
+  id integer primary key autoincrement,
+  name text not null check (length(name) between 1 and 60),
+  overlay integer not null default 1,
+  pine_source text,
+  code text not null,
+  inputs text not null default '[]',
+  input_values text not null default '{}',
+  enabled integer not null default 1,
+  created_at text not null,
+  updated_at text not null
+);
 `;
 
 type AlertRow = {
@@ -421,6 +435,57 @@ export function createSqliteStore(filename = ":memory:"): Store {
     async deleteDrawingsForSymbol(symbol: string) {
       return db.prepare(`delete from drawings where symbol = ?`).run(symbol).changes;
     },
+    async listCustomIndicators() {
+      return (db.prepare(`select * from custom_indicators order by id asc`).all() as CustomIndicatorRow[]).map(mapCustomIndicator);
+    },
+    async getCustomIndicator(id: number) {
+      const row = db.prepare(`select * from custom_indicators where id = ?`).get(id) as CustomIndicatorRow | undefined;
+      return row ? mapCustomIndicator(row) : null;
+    },
+    async upsertCustomIndicator(input: CustomIndicatorUpsert) {
+      const now = new Date().toISOString();
+      if (input.id === undefined) {
+        const info = db
+          .prepare(
+            `insert into custom_indicators (name, overlay, pine_source, code, inputs, input_values, enabled, created_at, updated_at)
+             values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run(
+            input.name,
+            input.overlay ? 1 : 0,
+            input.pineSource ?? null,
+            input.code,
+            JSON.stringify(input.inputs),
+            JSON.stringify(input.values ?? {}),
+            (input.enabled ?? true) ? 1 : 0,
+            now,
+            now,
+          );
+        return mapCustomIndicator(
+          db.prepare(`select * from custom_indicators where id = ?`).get(info.lastInsertRowid) as CustomIndicatorRow,
+        );
+      }
+      const current = db.prepare(`select * from custom_indicators where id = ?`).get(input.id) as CustomIndicatorRow | undefined;
+      if (!current) return null;
+      const next = mapCustomIndicator(current);
+      db.prepare(
+        `update custom_indicators set name = ?, overlay = ?, pine_source = ?, code = ?, inputs = ?, input_values = ?, enabled = ?, updated_at = ? where id = ?`,
+      ).run(
+        input.name ?? next.name,
+        (input.overlay ?? next.overlay) ? 1 : 0,
+        input.pineSource !== undefined ? input.pineSource : next.pineSource,
+        input.code ?? next.code,
+        JSON.stringify(input.inputs ?? next.inputs),
+        JSON.stringify(input.values ?? next.values),
+        (input.enabled ?? next.enabled) ? 1 : 0,
+        now,
+        input.id,
+      );
+      return mapCustomIndicator(db.prepare(`select * from custom_indicators where id = ?`).get(input.id) as CustomIndicatorRow);
+    },
+    async deleteCustomIndicator(id: number) {
+      return db.prepare(`delete from custom_indicators where id = ?`).run(id).changes > 0;
+    },
     async listWatchlists() {
       return readWatchlists();
     },
@@ -499,6 +564,34 @@ type DrawingRow = {
   updated_at: string;
 };
 
+type CustomIndicatorRow = {
+  id: number;
+  name: string;
+  overlay: number;
+  pine_source: string | null;
+  code: string;
+  inputs: string;
+  input_values: string;
+  enabled: number;
+  created_at: string;
+  updated_at: string;
+};
+
+function mapCustomIndicator(row: CustomIndicatorRow): CustomIndicator {
+  return {
+    id: row.id,
+    name: row.name,
+    overlay: row.overlay === 1,
+    pineSource: row.pine_source,
+    code: row.code,
+    inputs: JSON.parse(row.inputs) as CustomInputDef[],
+    values: JSON.parse(row.input_values) as CustomInputValues,
+    enabled: row.enabled === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 function mapDrawing(row: DrawingRow): Drawing {
   const points = JSON.parse(row.points) as DrawingPoint[];
   return {
@@ -564,3 +657,4 @@ function mapEvent(row: EventRow): AlertEvent {
 }
 
 void path;
+

@@ -5,6 +5,8 @@ import { TimeframeBar } from "@/components/TimeframeBar";
 import { monogram } from "@/components/mobile/shared";
 import { formatPair, getInstrument } from "@/lib/pairs";
 import type { Direction, IndicatorPrefs, RepeatMode } from "@/lib/types";
+import { CustomIndicatorList } from "@/components/indicators/CustomIndicatorList";
+import type { CustomIndicatorListProps } from "@/components/indicators/CustomIndicatorList";
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
@@ -104,12 +106,15 @@ export function IndicatorsSheet({
   onLength,
   onBody,
   onClose,
+  custom,
 }: {
   indicators: IndicatorPrefs;
   onToggle: (key: IndicatorKey, on: boolean) => void;
   onLength: (key: "sma" | "ema" | "rsi", length: number) => void;
   onBody: () => void;
   onClose: () => void;
+  /** Custom indicators section (M4B). Omitted = built-ins only. */
+  custom?: CustomIndicatorListProps;
 }) {
   const rows = [
     { key: "sma" as const, label: "SMA", on: indicators.sma, length: indicators.smaLength },
@@ -132,6 +137,7 @@ export function IndicatorsSheet({
           </button>
         </div>
       </div>
+      {custom ? <CustomIndicatorList {...custom} /> : null}
     </Sheet>
   );
 }

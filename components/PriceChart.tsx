@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CandlestickSeries,
   ColorType,
@@ -37,6 +37,10 @@ import type { Drawing, DrawingKind, DrawingPoint } from "@/lib/drawings/model";
 import { bodyBarColor } from "@/lib/bodyHighlighter";
 import { formatIst } from "@/lib/format";
 import type { LinePoint } from "@/lib/indicators";
+import { activeIndicators, mergeBarColors, type RenderItem } from "@/lib/indicators/customMapping";
+import { createCustomState, syncCustom, type CustomState } from "@/lib/indicators/customRender";
+import type { CustomIndicator } from "@/lib/indicators/types";
+import { useCustomIndicators } from "@/lib/indicators/useCustomIndicators";
 import { formatPrice, priceDigits, priceMinMove } from "@/lib/pairs";
 import type { Alert, BodyHighlighterPrefs, Candle } from "@/lib/types";
 
@@ -63,6 +67,12 @@ type Props = {
   onSelectDrawing: (id: number | null) => void;
   onAddDrawing: (points: DrawingPoint[], kind: DrawingKind) => void;
   onMoveDrawing: (id: number, points: DrawingPoint[], before: DrawingPoint[]) => void;
+  /** Saved custom indicators; only those with enabled === true are executed and rendered. */
+  customIndicators?: CustomIndicator[];
+  /** Live "Test on Chart" preview; rendered even when enabled === false. Replaces a saved indicator with the same id. */
+  previewIndicator?: CustomIndicator | null;
+  /** Latest run errors, key = String(id) ("preview" for the preview). Called only when the map changes. */
+  onCustomIndicatorErrors?: (errors: Record<string, string>) => void;
 };
 
 type AlertMove = { id: number; start: number; price: number; x: number; y: number };
@@ -76,6 +86,7 @@ type ChartApi = {
   rsi: ISeriesApi<"Line"> | null;
   lines: Map<number, IPriceLine>;
   primitive: DrawingPrimitive;
+  custom: CustomState;
 };
 
 export function PriceChart(props: Props) {
@@ -91,6 +102,18 @@ export function PriceChart(props: Props) {
   const pinnedIdRef = useRef<number | null>(null);
   const [pending, setPending] = useState<AlertMove | null>(null);
   const [gestureLock, setGestureLock] = useState(false);
+  const customRuns = useCustomIndicators(props.candles, props.customIndicators, props.previewIndicator, props.resetKey);
+  const customItems = useMemo<RenderItem[]>(() => {
+    const byKey = new Map(activeIndicators(props.customIndicators, props.previewIndicator).map((item) => [item.key, item.indicator]));
+    const out: RenderItem[] = [];
+    for (const result of customRuns.results) {
+      const indicator = byKey.get(result.key);
+      if (indicator) out.push({ ...result, indicator });
+    }
+    return out;
+  }, [customRuns.results, props.customIndicators, props.previewIndicator]);
+  const customBarColors = useMemo(() => mergeBarColors(customItems), [customItems]);
+  const errorSigRef = useRef("{}");
 
   function dismissMove(save: boolean) {
     const move = pendingRef.current;
@@ -161,7 +184,7 @@ export function PriceChart(props: Props) {
     }
     const primitive = new DrawingPrimitive();
     candles.attachPrimitive(primitive);
-    const api: ChartApi = { chart, candles, volume, sma, ema, rsi, lines: new Map(), primitive };
+    const api: ChartApi = { chart, candles, volume, sma, ema, rsi, lines: new Map(), primitive, custom: createCustomState() };
     apiRef.current = api;
     prevRef.current = null;
 
@@ -597,7 +620,7 @@ export function PriceChart(props: Props) {
     const logical = api.chart.timeScale().getVisibleLogicalRange();
     const prev = prevRef.current;
     api.candles.applyOptions({
-      borderVisible: bodyHighlight.enabled,
+      borderVisible: bodyHighlight.enabled || customBarColors != null,
       borderUpColor: "#089981",
       borderDownColor: "#f23645",
     });
@@ -609,6 +632,8 @@ export function PriceChart(props: Props) {
         low: candle.low,
         close: candle.close,
       };
+      const custom = customBarColors?.get(candle.time);
+      if (custom) return { ...bar, color: custom, wickColor: custom, borderColor: custom };
       if (!bodyHighlight.enabled) return bar;
       const color = bodyBarColor(candle, bodyHighlight.ranges);
       if (!color) return bar;
@@ -649,7 +674,25 @@ export function PriceChart(props: Props) {
     }
     if (candles.length) prevRef.current = { key: resetKey, first: candles[0].time, count: candles.length };
     api.primitive.redraw();
-  }, [props.candles, props.sma, props.ema, props.rsi, props.alerts, props.resetKey, props.symbol, props.bodyHighlight]);
+  }, [props.candles, props.sma, props.ema, props.rsi, props.alerts, props.resetKey, props.symbol, props.bodyHighlight, customBarColors]);
+
+  useEffect(() => {
+    const api = apiRef.current;
+    if (!api) return;
+    try {
+      syncCustom(api.custom, api.chart, api.candles, api.rsi != null, customItems);
+    } catch (error) {
+      // A broken custom indicator must never take the chart down.
+      console.error("Custom indicator render failed", error);
+    }
+  }, [customItems, props.symbol, props.rsi != null]);
+
+  useEffect(() => {
+    const signature = JSON.stringify(customRuns.errors);
+    if (signature === errorSigRef.current) return;
+    errorSigRef.current = signature;
+    propsRef.current.onCustomIndicatorErrors?.(customRuns.errors);
+  }, [customRuns.errors]);
 
   useEffect(() => {
     const api = apiRef.current;

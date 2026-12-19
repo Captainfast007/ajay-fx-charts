@@ -12,6 +12,10 @@ import { IndicatorsSheet, MoreSheet, SymbolSheet, TimeframeSheet, type Indicator
 import { monogram } from "@/components/mobile/shared";
 import { useDrawings } from "@/components/drawings/useDrawings";
 import { PriceChart } from "@/components/PriceChart";
+import { PineStudioModal, type StudioDraft } from "@/components/indicators/PineStudioModal";
+import { CustomIndicatorsPanel } from "@/components/indicators/CustomIndicatorList";
+import type { CustomIndicator, CustomInputValues } from "@/lib/indicators/types";
+import type { CustomIndicatorLegendItem } from "@/components/mobile/ChartOverlay";
 import { ProfilePanel } from "@/components/ProfilePanel";
 import { TimeframeBar } from "@/components/TimeframeBar";
 import { SymbolOptions } from "@/components/SymbolOptions";
@@ -116,6 +120,15 @@ export function ChartApp() {
   const [sheet, setSheet] = useState<MobileSheet | null>(null);
   const [drawOpen, setDrawOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  // Custom indicators (M4B)
+  const [customIndicators, setCustomIndicators] = useState<CustomIndicator[]>([]);
+  const [customLoading, setCustomLoading] = useState(true);
+  const [customWarning, setCustomWarning] = useState("");
+  const [customErrors, setCustomErrors] = useState<Record<string, string>>({});
+  const [previewIndicator, setPreviewIndicator] = useState<CustomIndicator | null>(null);
+  const [studio, setStudio] = useState<{ editing: CustomIndicator | null } | null>(null);
+  const [customPanelOpen, setCustomPanelOpen] = useState(false);
+  const [studioHidden, setStudioHidden] = useState(false);
   const [resetN, setResetN] = useState(0);
   const [toast, setToast] = useState("");
   const placingFromSheet = useRef(false);
@@ -258,6 +271,28 @@ export function ChartApp() {
     void refreshAlerts();
     void refreshEvents(false);
   }, [ready, refreshAlerts, refreshEvents]);
+
+  useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch("/api/indicators");
+        const body = (await response.json()) as { indicators?: CustomIndicator[]; warning?: string; error?: string };
+        if (cancelled) return;
+        if (!response.ok) throw new Error(body.error || "Could not load custom indicators.");
+        setCustomIndicators(body.indicators ?? []);
+        setCustomWarning(body.warning ?? "");
+      } catch (err) {
+        if (!cancelled) setCustomWarning(err instanceof Error ? err.message : "Could not load custom indicators.");
+      } finally {
+        if (!cancelled) setCustomLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [ready]);
 
   useEffect(() => {
     if (!ready) return;
@@ -468,6 +503,12 @@ export function ChartApp() {
       }
     : null;
   const live = updatedAt != null && Date.now() - updatedAt < 90_000;
+  const customLegend: CustomIndicatorLegendItem[] = [
+    ...customIndicators
+      .filter((item) => item.enabled)
+      .map((item) => ({ id: String(item.id), name: item.name, ...(customErrors[String(item.id)] ? { error: customErrors[String(item.id)] } : {}) })),
+    ...(previewIndicator ? [{ id: "preview", name: `${previewIndicator.name} (preview)`, ...(customErrors.preview ? { error: customErrors.preview } : {}) }] : []),
+  ];
 
   async function createAlertAt(level: number) {
     if (!(level > 0)) return;
@@ -758,6 +799,84 @@ export function ChartApp() {
         ? "Forex week opens Sunday 17:00 New York"
         : "UTC buckets";
 
+  // ---- Custom indicators (M4B) ----
+  async function customRequest(url: string, method: string, payload?: unknown): Promise<{ ok: boolean; body: { indicator?: CustomIndicator; warnings?: string[]; error?: string } }> {
+    try {
+      const response = await fetch(url, {
+        method,
+        ...(payload === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(payload) }),
+      });
+      const body = (await response.json().catch(() => ({}))) as { indicator?: CustomIndicator; warnings?: string[]; error?: string };
+      return { ok: response.ok, body };
+    } catch {
+      return { ok: false, body: { error: "Network error. Please try again." } };
+    }
+  }
+
+  async function saveStudio(draft: StudioDraft, id: number | null): Promise<string | null> {
+    const payload = {
+      name: draft.name,
+      overlay: draft.overlay,
+      pineSource: draft.pineSource,
+      code: draft.code,
+      inputs: draft.inputs,
+      values: draft.values,
+    };
+    const { ok, body } = id == null
+      ? await customRequest("/api/indicators", "POST", { ...payload, enabled: true })
+      : await customRequest(`/api/indicators/${id}`, "PUT", payload);
+    if (!ok || !body.indicator) return body.error || "Could not save the indicator.";
+    const saved = body.indicator;
+    setCustomIndicators((prev) => (id == null ? [...prev, saved] : prev.map((item) => (item.id === saved.id ? saved : item))));
+    setPreviewIndicator(null);
+    setStudio(null);
+    setStudioHidden(false);
+    setToast(body.warnings?.length ? `Saved with warning: ${body.warnings[0]}` : `Saved · ${saved.name}`);
+    return null;
+  }
+
+  async function patchCustom(indicator: CustomIndicator, patch: Record<string, unknown>): Promise<string | null> {
+    const { ok, body } = await customRequest(`/api/indicators/${indicator.id}`, "PUT", patch);
+    if (!ok || !body.indicator) return body.error || "Could not update the indicator.";
+    const saved = body.indicator;
+    setCustomIndicators((prev) => prev.map((item) => (item.id === saved.id ? saved : item)));
+    return null;
+  }
+
+  async function deleteCustom(indicator: CustomIndicator): Promise<void> {
+    const { ok, body } = await customRequest(`/api/indicators/${indicator.id}`, "DELETE");
+    if (!ok) {
+      setToast(body.error || "Could not delete the indicator.");
+      return;
+    }
+    setCustomIndicators((prev) => prev.filter((item) => item.id !== indicator.id));
+    if (previewIndicator && previewIndicator.id === indicator.id) setPreviewIndicator(null);
+  }
+
+  const customListProps = {
+    indicators: customIndicators,
+    errors: customErrors,
+    loading: customLoading,
+    warning: customWarning,
+    onNew: () => {
+      setSheet(null);
+      setCustomPanelOpen(false);
+      setStudio({ editing: null });
+    },
+    onToggle: (indicator: CustomIndicator, enabled: boolean) => {
+      void patchCustom(indicator, { enabled }).then((message) => {
+        if (message) setToast(message);
+      });
+    },
+    onSaveValues: (indicator: CustomIndicator, values: CustomInputValues) => patchCustom(indicator, { values }),
+    onEdit: (indicator: CustomIndicator) => {
+      setSheet(null);
+      setCustomPanelOpen(false);
+      setStudio({ editing: indicator });
+    },
+    onDelete: deleteCustom,
+  };
+
   return (
     <div ref={deskRef} className="desk" data-panel={panel ?? "none"} data-tab={tab} data-draw={drawOpen ? "on" : "off"}>
       <header className="topbar">
@@ -832,6 +951,9 @@ export function ChartApp() {
               Set
             </button>
           </span>
+          <button type="button" className="ghost pine-toolbar-btn" onClick={() => setCustomPanelOpen(true)}>
+            + Pine
+          </button>
           </div>
         </div>
         <div className="readout">
@@ -915,6 +1037,9 @@ export function ChartApp() {
               }}
               onNeedHistory={loadOlder}
               onAlertPrice={(id, next) => void updateAlert(id, { price: Number(next.toFixed(8)) })}
+              customIndicators={customIndicators}
+              previewIndicator={previewIndicator}
+              onCustomIndicatorErrors={setCustomErrors}
               onPlacePrice={(next) => {
                 setPrice(formatPrice(symbol, next));
                 setPlaceArmed(false);
@@ -934,6 +1059,7 @@ export function ChartApp() {
             change={changeText}
             tone={change == null ? "flat" : change >= 0 ? "up" : "down"}
             legend={legend}
+            customLegend={customLegend}
             ohlc={ohlc}
             canUndo={drawings.canUndo}
             placing={placeArmed}
@@ -953,6 +1079,36 @@ export function ChartApp() {
           onIndicators={() => setSheet("indicators")}
           onMore={openMore}
         />
+        {customPanelOpen ? <CustomIndicatorsPanel {...customListProps} onClose={() => setCustomPanelOpen(false)} /> : null}
+        {studio ? (
+          <PineStudioModal
+            key={studio.editing?.id ?? "new"}
+            editing={studio.editing}
+            previewActive={previewIndicator != null}
+            previewError={customErrors.preview}
+            hidden={studioHidden}
+            onPreview={(indicator) => {
+              setPreviewIndicator(indicator);
+              setStudioHidden(indicator != null);
+            }}
+            onSave={saveStudio}
+            onClose={() => {
+              setPreviewIndicator(null);
+              setStudioHidden(false);
+              setStudio(null);
+            }}
+          />
+        ) : null}
+        {previewIndicator && studioHidden ? (
+          <div className="pine-preview-bar" role="status">
+            <span>
+              Preview: <b>{previewIndicator.name}</b>
+              {customErrors.preview ? <em className="pine-list-error"> · {customErrors.preview}</em> : null}
+            </span>
+            <button type="button" className="ghost" onClick={() => setStudioHidden(false)}>Back to Studio</button>
+            <button type="button" className="ghost" onClick={() => { setPreviewIndicator(null); setStudioHidden(false); }}>Stop Preview</button>
+          </div>
+        ) : null}
         {bodyOpen ? (
           <BodyHighlighterDialog
             ranges={indicators.body.ranges}
@@ -993,6 +1149,7 @@ export function ChartApp() {
               setBodyOpen(true);
             }}
             onClose={() => setSheet(null)}
+            custom={customListProps}
           />
         ) : null}
         {sheet === "more" ? (
