@@ -1077,7 +1077,7 @@ body.chart-fs-lock { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .ws-live[data-status="connected"] i { animation: none; } }
 
 /* ===== Desktop redesign (TradingView-style full-bleed). Desktop only. ===== */
-.d-nav, .d-hud, .d-bottom, .d-view, .d-pop { display: none; }
+.d-nav, .d-hud, .d-bottom, .d-view, .d-pop, .d-grip { display: none; }
 @media (min-width: 768px) {
   /* Hide the old desktop chrome (still rendered for mobile). */
   .topbar, .toolbar, .readout, .rail, .slot, .chart-fs { display: none; }
@@ -1133,4 +1133,50 @@ body.chart-fs-lock { overflow: hidden; }
   .d-hud-act:hover { color: #fff; }
   .d-hud-toggle { width: 30px; height: 24px; display: grid; place-items: center; padding: 0;
     border: 1px solid #3a3d47; border-radius: 5px; background: #000; color: #d1d4dc; }
+
+  /* Floating bottom controls (M3). */
+  .d-bottom { display: block; position: absolute; z-index: 15; left: 0; right: 0; bottom: 14px; height: 52px; pointer-events: none; }
+  .d-bottom > * { pointer-events: auto; position: absolute; bottom: 0; }
+  .d-bottom-left { left: 16px; display: flex; align-items: center; height: 52px; padding: 0 6px 0 8px; border-radius: 999px; background: rgba(45, 45, 45, 0.94); }
+  .d-bottom-badge { flex: none; width: 30px; height: 30px; display: grid; place-items: center; margin-right: 4px; border-radius: 50%; background: var(--brass); color: #1a1406; font-size: 11px; font-weight: 700; }
+  .d-bottom-left button { height: 100%; padding: 0 10px; border: 0; background: transparent; color: #fff; font-weight: 600; font-size: 16px; }
+  .d-bottom-left button:hover { color: #5b8cff; }
+  .d-bottom-center { left: 50%; transform: translateX(-50%); display: flex; align-items: center; height: 52px; padding: 0 6px;
+    border-radius: 999px; background: rgba(45, 45, 45, 0.94); backdrop-filter: blur(12px); }
+  .d-bottom-center button { position: relative; width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #dbdbdb; }
+  .d-bottom-center button:hover { color: #fff; }
+  .d-bottom-center button.on { color: #5b8cff; background: #2c2c2e; }
+  .d-dot { position: absolute; top: 11px; right: 11px; width: 8px; height: 8px; border-radius: 50%; background: #f23645; }
+  .d-bottom-right { right: 16px; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(45, 45, 45, 0.94); color: #dbdbdb; }
+  .d-bottom-right:disabled { opacity: 0.4; }
+
+  /* Popovers open upward from the bottom bar. */
+  .d-pop { position: absolute; z-index: 30; left: 16px; bottom: 88px; min-width: 260px; max-width: 340px; max-height: 60vh; overflow: auto; display: flex; flex-direction: column;
+    border-radius: 16px; background: #141414; border: 1px solid #242424; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6); color: #fff; }
+  .d-pop[data-pop="more"] { left: 50%; transform: translateX(-50%); }
+  .d-pop-input { margin: 10px; padding: 8px 10px; border: 1px solid #2a2a2a; border-radius: 10px; background: #0b0b0d; color: #fff; font-size: 14px; }
+  .d-pop-list { display: flex; flex-direction: column; padding: 0 6px 8px; overflow: auto; }
+  .d-pop-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; color: #fff; text-align: left; }
+  .d-pop-row:hover { background: #1f1f1f; }
+  .d-pop-row.on { background: #2c2c2e; }
+  .d-pop-badge { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--brass); color: #1a1406; font-size: 10px; font-weight: 700; }
+  .d-pop-name { display: flex; flex-direction: column; min-width: 0; }
+  .d-pop-name small { color: #8e8e93; }
+  .d-pop-empty, .d-pop-error { margin: 0; padding: 8px 14px; color: #8e8e93; font-size: 13px; }
+  .d-pop-error { color: #f23645; }
+  .d-pop-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px; }
+  .d-pop-chip { height: 32px; padding: 0 14px; border: 0; border-radius: 16px; background: #1f1f1f; color: #d1d4dc; font-size: 14px; font-weight: 600; }
+  .d-pop-chip.on { background: #2c2c2e; color: #5b8cff; }
+  .d-pop-custom { display: flex; align-items: center; gap: 6px; padding: 0 12px 12px; }
+  .d-pop-custom .d-pop-input { flex: 1; margin: 0; min-width: 0; }
+  .d-pop-add { height: 34px; padding: 0 14px; border: 0; border-radius: 10px; background: #2c2c2e; color: #fff; font-weight: 600; }
+  .d-pop-item { padding: 12px 16px; border: 0; background: transparent; color: #fff; text-align: left; font-size: 14px; }
+  .d-pop-item:hover { background: #1f1f1f; }
+  .d-pop-info { display: flex; flex-direction: column; gap: 2px; padding: 10px 16px 12px; border-top: 1px solid #242424; color: #8e8e93; font-size: 12px; }
+
+  /* Favourites drawing bar: left/top only (the dock drag writes an inline transform). */
+  .draw-dock { left: 16px; top: 38%; bottom: auto; }
+  .draw-tools { background: rgba(29, 29, 29, 0.94); border-radius: 14px; padding: 4px 6px; }
+  .d-grip { display: grid; place-items: center; width: 18px; height: 40px; color: #6b6b6b; cursor: grab; font-size: 16px; letter-spacing: -2px; touch-action: none; }
+  .dp { bottom: 78px; max-height: calc(100% - 90px); }
 }

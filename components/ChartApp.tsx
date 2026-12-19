@@ -6,6 +6,7 @@ import { AlertPanel } from "@/components/AlertPanel";
 import { BodyHighlighterDialog } from "@/components/BodyHighlighterDialog";
 import { DrawingToolbar } from "@/components/drawings/DrawingToolbar";
 import { ExplorePanel } from "@/components/ExplorePanel";
+import { DesktopBottomBar } from "@/components/desktop/DesktopBottomBar";
 import { DesktopHud, type HudIndicatorRow } from "@/components/desktop/DesktopHud";
 import { DesktopNav, type DesktopView } from "@/components/desktop/DesktopNav";
 import { ChartBar } from "@/components/mobile/ChartBar";
@@ -140,6 +141,7 @@ export function ChartApp() {
   const [customPanelOpen, setCustomPanelOpen] = useState(false);
   const [studioHidden, setStudioHidden] = useState(false);
   const [resetN, setResetN] = useState(0);
+  const [deskGrid, setDeskGrid] = useState(false);
   const [toast, setToast] = useState("");
   const placingFromSheet = useRef(false);
   const [lists, setLists] = useState<WatchlistRecord[]>([]);
@@ -1287,6 +1289,7 @@ export function ChartApp() {
               alerts={alerts.filter((alert) => alert.symbol === symbol)}
               symbol={symbol}
               resetKey={`${symbol}:${interval}:${resetN}`}
+              gridVisible={deskGrid}
               placeArmed={placeArmed}
               drawings={drawings.drawings}
               tool={drawings.tool}
@@ -1354,6 +1357,35 @@ export function ChartApp() {
             onCancelPlace={cancelPlace}
           />
         </div>
+        <DesktopBottomBar
+          symbol={symbol}
+          symbols={SYMBOLS}
+          interval={interval}
+          favourites={favourites}
+          onSymbol={setSymbol}
+          onInterval={setInterval}
+          onFavourites={setFavourites}
+          drawOpen={drawOpen}
+          onDraw={toggleDraw}
+          onIndicators={() => setDeskView("indicators")}
+          onPine={() => setStudio({ editing: null })}
+          onAlerts={() => setDeskView("alerts")}
+          hasAlert={alerts.some((alert) => alert.symbol === symbol && alert.enabled)}
+          magnet={drawings.magnet}
+          onMagnet={() => drawings.setMagnet(!drawings.magnet)}
+          grid={deskGrid}
+          onGrid={() => setDeskGrid((value) => !value)}
+          fullscreen={fullscreen}
+          onFullscreen={() => void toggleFullscreen()}
+          onLatest={() => setResetN((n) => n + 1)}
+          placing={placeArmed}
+          onPlaceAlert={() => setPlaceArmed((value) => !value)}
+          onClearDrawings={() => void drawings.removeAll()}
+          info={[alignment, page.provider, updatedAt ? formatIstClock(new Date(updatedAt)) : ""].filter(Boolean).join(" · ")}
+          clock={clock}
+          canUndo={drawings.canUndo}
+          onUndo={() => void drawings.undo()}
+        />
         <ChartBar
           symbol={symbol}
           interval={interval}

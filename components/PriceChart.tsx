@@ -76,6 +76,8 @@ type Props = {
   onCustomIndicatorErrors?: (errors: Record<string, string>) => void;
   /** Latest live WebSocket tick for this chart's symbol. Applied with series.update (no full redraw). */
   liveTick?: LiveTick | null;
+  /** Desktop grid lines (off by default). */
+  gridVisible?: boolean;
   /** Chart timeframe ("15m", "1D") used to place the tick in the right bar. */
   interval?: string;
   /** Reports the live-updated latest bar so the OHLC readout can follow ticks. */
@@ -619,6 +621,14 @@ export function PriceChart(props: Props) {
     // Recreate when the symbol precision or the RSI pane changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.symbol, props.rsi != null]);
+
+  // Desktop grid toggle (the chart is created with hidden grid lines).
+  useEffect(() => {
+    const api = apiRef.current;
+    if (!api) return;
+    const color = props.gridVisible ? "#2a2e39" : "rgba(42, 46, 57, 0)";
+    api.chart.applyOptions({ grid: { vertLines: { color }, horzLines: { color } } });
+  }, [props.gridVisible, props.symbol, props.rsi != null]);
 
 
   // Live ticks: update only the latest bar through series.update so panning/zoom and drawings are untouched.
