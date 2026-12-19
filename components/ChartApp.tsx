@@ -47,6 +47,12 @@ import {
   type RepeatMode,
 } from "@/lib/types";
 import type { Watchlist as WatchlistRecord } from "@/lib/watchlists";
+import {
+  TwelveDataWsClient,
+  selectWsSymbols,
+  type LiveTick,
+  type WsStatus,
+} from "@/lib/live/twelveDataWs";
 
 type CandlePage = {
   candles: Candle[];
@@ -145,6 +151,14 @@ export function ChartApp() {
   const loadingOlder = useRef(false);
   const seenEvents = useRef(new Set<number>());
   const hydrated = useRef(false);
+  // Twelve Data live WebSocket
+  const [wsConfig, setWsConfig] = useState<{ enabled: boolean; apiKey: string; maxSymbols: number } | null>(null);
+  const [wsStatus, setWsStatus] = useState<WsStatus>("disabled");
+  const [liveTicks, setLiveTicks] = useState<Record<string, LiveTick>>({});
+  const [liveCandle, setLiveCandle] = useState<{ key: string; candle: Candle } | null>(null);
+  const wsClientRef = useRef<TwelveDataWsClient | null>(null);
+  const pendingTicks = useRef<Record<string, LiveTick>>({});
+  const tickFlushTimer = useRef(0);
 
   const loadCandles = useCallback(async (nextSymbol: string, nextInterval: string, before?: number, after?: number) => {
     const params = new URLSearchParams({ symbol: nextSymbol, interval: nextInterval });
@@ -466,6 +480,74 @@ export function ChartApp() {
     };
   }, [ready, symbol, interval, candles.length > 0, loadCandles]);
 
+
+  // Fetch the WS config once (session-protected; key never cached).
+  useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    fetch("/api/ws-config", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        return (await response.json()) as { enabled?: boolean; apiKey?: string; maxSymbols?: number };
+      })
+      .then((body) => {
+        if (cancelled) return;
+        if (body?.enabled && body.apiKey) {
+          setWsConfig({ enabled: true, apiKey: body.apiKey, maxSymbols: body.maxSymbols || 8 });
+        } else {
+          setWsConfig({ enabled: false, apiKey: "", maxSymbols: 0 });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setWsConfig({ enabled: false, apiKey: "", maxSymbols: 0 });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ready]);
+
+  useEffect(() => {
+    if (!wsConfig?.enabled) return;
+    const client = new TwelveDataWsClient({
+      apiKey: wsConfig.apiKey,
+      maxSymbols: wsConfig.maxSymbols,
+      appSymbols: SYMBOLS,
+      onStatus: setWsStatus,
+      onTick: (tick) => {
+        pendingTicks.current[tick.symbol] = tick;
+        if (tickFlushTimer.current) return;
+        // Batch ticks (~4 updates/sec) so mobile stays smooth.
+        tickFlushTimer.current = window.setTimeout(() => {
+          tickFlushTimer.current = 0;
+          const batch = pendingTicks.current;
+          pendingTicks.current = {};
+          setLiveTicks((current) => ({ ...current, ...batch }));
+        }, 250);
+      },
+    });
+    wsClientRef.current = client;
+    client.start();
+    return () => {
+      client.stop();
+      wsClientRef.current = null;
+      if (tickFlushTimer.current) window.clearTimeout(tickFlushTimer.current);
+      tickFlushTimer.current = 0;
+    };
+  }, [wsConfig]);
+
+  const watchlistSymbols = useMemo(() => {
+    const list = lists.find((item) => item.id === activeListId) ?? lists[0];
+    return list?.symbols ?? [];
+  }, [lists, activeListId]);
+  const wsSymbols = useMemo(
+    () => (wsConfig?.enabled ? selectWsSymbols(symbol, watchlistSymbols, wsConfig.maxSymbols) : []),
+    [wsConfig, symbol, watchlistSymbols],
+  );
+  const wsSymbolsKey = wsSymbols.join(",");
+  useEffect(() => {
+    wsClientRef.current?.setSymbols(wsSymbolsKey ? wsSymbolsKey.split(",") : []);
+  }, [wsSymbolsKey, wsConfig]);
+
   const viewKey = chartKey(symbol, interval);
   const painted = loadedKey === viewKey ? candles : (recallChart(viewKey)?.candles ?? []);
 
@@ -476,9 +558,30 @@ export function ChartApp() {
   }), [painted, indicators]);
 
   const instrument = getInstrument(symbol);
-  const quote = quotes.find((item) => item.symbol === symbol);
+  const liveQuotes = useMemo(() => {
+    if (wsStatus !== "connected") return quotes;
+    // Only overlay symbols that currently hold a WS slot; others keep the REST quote.
+    const slots = new Set(wsSymbols);
+    const keys = Object.keys(liveTicks).filter((key) => slots.has(key));
+    if (!keys.length) return quotes;
+    const next = quotes.map((item) => {
+      const tick = liveTicks[item.symbol];
+      return tick ? { ...item, price: tick.price, time: tick.time } : item;
+    });
+    for (const key of keys) {
+      if (!next.some((item) => item.symbol === key)) {
+        const tick = liveTicks[key];
+        next.push({ symbol: key, price: tick.price, previousClose: null, time: tick.time });
+      }
+    }
+    return next;
+  }, [quotes, liveTicks, wsStatus, wsSymbols]);
+  const quote = liveQuotes.find((item) => item.symbol === symbol);
   const last = painted[painted.length - 1];
-  const shown = crosshair ?? last ?? null;
+  const liveKey = `${symbol}:${interval}`;
+  const liveLast =
+    liveCandle && liveCandle.key === liveKey && last && liveCandle.candle.time >= last.time ? liveCandle.candle : null;
+  const shown = crosshair ?? liveLast ?? last ?? null;
   const change = quote ? changePercent(quote.price, quote.previousClose) : null;
   const showVolume = painted.some((candle) => candle.volume != null && candle.volume > 0);
   const previousClose = quote?.previousClose;
@@ -502,7 +605,7 @@ export function ChartApp() {
         volume: showVolume && crosshair.volume != null ? String(crosshair.volume) : undefined,
       }
     : null;
-  const live = updatedAt != null && Date.now() - updatedAt < 90_000;
+  const live = wsStatus === "connected" || (updatedAt != null && Date.now() - updatedAt < 90_000);
   const customLegend: CustomIndicatorLegendItem[] = [
     ...customIndicators
       .filter((item) => item.enabled)
@@ -889,6 +992,12 @@ export function ChartApp() {
           {instrument && instrument.category !== "forex" ? <span className="muted hero-name">{instrument.name}</span> : null}
           <b>{quote ? formatPrice(symbol, quote.price) : last ? formatPrice(symbol, last.close) : "—"}</b>
           <span className={change == null ? "muted" : change >= 0 ? "up" : "down"}>{formatPercent(change)}</span>
+          {wsConfig?.enabled ? (
+            <span className="ws-live" data-status={wsStatus} title={wsStatus === "connected" ? "Live prices via Twelve Data" : `Live stream ${wsStatus}`}>
+              <i />
+              {wsStatus === "connected" ? "Live" : wsStatus === "connecting" ? "Connecting" : "Offline"}
+            </span>
+          ) : null}
         </div>
         <span className="clock">{clock}</span>
         <button type="button" className="ghost signout" onClick={() => void logout()}>
@@ -1040,6 +1149,9 @@ export function ChartApp() {
               customIndicators={customIndicators}
               previewIndicator={previewIndicator}
               onCustomIndicatorErrors={setCustomErrors}
+              interval={interval}
+              liveTick={wsStatus === "connected" ? (liveTicks[symbol] ?? null) : null}
+              onLiveCandle={(candle) => setLiveCandle({ key: `${symbol}:${interval}`, candle })}
               onPlacePrice={(next) => {
                 setPrice(formatPrice(symbol, next));
                 setPlaceArmed(false);
@@ -1201,7 +1313,7 @@ export function ChartApp() {
           lists={lists}
           listId={activeListId}
           ready={listsReady}
-          quotes={quotes}
+          quotes={liveQuotes}
           active={symbol}
           onSelect={selectSymbol}
           onSwitch={rememberList}

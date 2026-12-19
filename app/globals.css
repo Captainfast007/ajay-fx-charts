@@ -1066,3 +1066,12 @@ body.chart-fs-lock { overflow: hidden; }
   .pine-studio-field input, .pine-studio-code, .pine-studio-input input, .pine-studio-input select, .pine-list-setting input { font-size: 16px; }
   .pine-preview-bar { bottom: calc(150px + env(safe-area-inset-bottom)); flex-wrap: wrap; }
 }
+
+/* Twelve Data live WebSocket status */
+.ws-live { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: 11px; line-height: 16px; color: #787b86; background: rgba(120, 123, 134, 0.12); vertical-align: middle; }
+.ws-live i { width: 7px; height: 7px; border-radius: 50%; background: #787b86; }
+.ws-live[data-status="connected"] { color: #26a69a; background: rgba(38, 166, 154, 0.12); }
+.ws-live[data-status="connected"] i { background: #26a69a; animation: ws-pulse 1.6s ease-out infinite; }
+.ws-live[data-status="connecting"] i { background: #e2b657; }
+@keyframes ws-pulse { 0% { box-shadow: 0 0 0 0 rgba(38, 166, 154, 0.55); } 100% { box-shadow: 0 0 0 6px rgba(38, 166, 154, 0); } }
+@media (prefers-reduced-motion: reduce) { .ws-live[data-status="connected"] i { animation: none; } }

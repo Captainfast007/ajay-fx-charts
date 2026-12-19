@@ -43,6 +43,7 @@ import type { CustomIndicator } from "@/lib/indicators/types";
 import { useCustomIndicators } from "@/lib/indicators/useCustomIndicators";
 import { formatPrice, priceDigits, priceMinMove } from "@/lib/pairs";
 import type { Alert, BodyHighlighterPrefs, Candle } from "@/lib/types";
+import { applyTickToCandle, type LiveTick } from "@/lib/live/twelveDataWs";
 
 type Props = {
   candles: Candle[];
@@ -73,6 +74,12 @@ type Props = {
   previewIndicator?: CustomIndicator | null;
   /** Latest run errors, key = String(id) ("preview" for the preview). Called only when the map changes. */
   onCustomIndicatorErrors?: (errors: Record<string, string>) => void;
+  /** Latest live WebSocket tick for this chart's symbol. Applied with series.update (no full redraw). */
+  liveTick?: LiveTick | null;
+  /** Chart timeframe ("15m", "1D") used to place the tick in the right bar. */
+  interval?: string;
+  /** Reports the live-updated latest bar so the OHLC readout can follow ticks. */
+  onLiveCandle?: (candle: Candle) => void;
 };
 
 type AlertMove = { id: number; start: number; price: number; x: number; y: number };
@@ -102,6 +109,7 @@ export function PriceChart(props: Props) {
   const pinnedIdRef = useRef<number | null>(null);
   const [pending, setPending] = useState<AlertMove | null>(null);
   const [gestureLock, setGestureLock] = useState(false);
+  const liveBarRef = useRef<{ key: string; candle: Candle } | null>(null);
   const customRuns = useCustomIndicators(props.candles, props.customIndicators, props.previewIndicator, props.resetKey);
   const customItems = useMemo<RenderItem[]>(() => {
     const byKey = new Map(activeIndicators(props.customIndicators, props.previewIndicator).map((item) => [item.key, item.indicator]));
@@ -613,6 +621,25 @@ export function PriceChart(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.symbol, props.rsi != null]);
 
+
+  // Live ticks: update only the latest bar through series.update so panning/zoom and drawings are untouched.
+  useEffect(() => {
+    const api = apiRef.current;
+    const tick = props.liveTick;
+    if (!api || !tick || !props.interval || tick.symbol !== props.symbol) return;
+    const base = props.candles[props.candles.length - 1];
+    if (!base) return;
+    const key = `${props.symbol}:${props.interval}`;
+    const prevLive = liveBarRef.current && liveBarRef.current.key === key ? liveBarRef.current.candle : null;
+    const last = prevLive && prevLive.time >= base.time ? mergeLive(base, prevLive) : base;
+    const result = applyTickToCandle(last, tick.price, tick.time, props.interval);
+    if (!result) return;
+    liveBarRef.current = { key, candle: result.candle };
+    paintLive(api, result.candle, props);
+    propsRef.current.onLiveCandle?.(result.candle);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.liveTick]);
+
   useEffect(() => {
     const api = apiRef.current;
     if (!api) return;
@@ -673,6 +700,21 @@ export function PriceChart(props: Props) {
       }
     }
     if (candles.length) prevRef.current = { key: resetKey, first: candles[0].time, count: candles.length };
+    // A REST refresh (setData) can be older than the latest live tick; re-apply the live bar on top.
+    const liveKey = `${props.symbol}:${props.interval ?? ""}`;
+    const live = liveBarRef.current;
+    const baseLast = candles[candles.length - 1];
+    if (live && live.key === liveKey && baseLast && props.liveTick && props.liveTick.symbol === props.symbol) {
+      if (live.candle.time >= baseLast.time) {
+        const merged = live.candle.time === baseLast.time ? mergeLive(baseLast, live.candle) : live.candle;
+        liveBarRef.current = { key: liveKey, candle: merged };
+        paintLive(api, merged, props);
+      } else {
+        liveBarRef.current = null;
+      }
+    } else if (live && live.key !== liveKey) {
+      liveBarRef.current = null;
+    }
     api.primitive.redraw();
   }, [props.candles, props.sma, props.ema, props.rsi, props.alerts, props.resetKey, props.symbol, props.bodyHighlight, customBarColors]);
 
@@ -808,4 +850,34 @@ function previewOf(current: Props, points: DrawingPoint[]): Drawing {
     fillOpacity: current.drawingStyle.fillOpacity,
     text: current.drawingLabel,
   };
+}
+
+/** Keep the REST bar's open/volume but take the live extremes and close. */
+function mergeLive(base: Candle, live: Candle): Candle {
+  if (live.time !== base.time) return live;
+  return {
+    ...base,
+    high: Math.max(base.high, live.high),
+    low: Math.min(base.low, live.low),
+    close: live.close,
+  };
+}
+
+function paintLive(api: ChartApi, candle: Candle, props: Props) {
+  const bar: { time: UTCTimestamp; open: number; high: number; low: number; close: number; color?: string; wickColor?: string; borderColor?: string } = {
+    time: candle.time as UTCTimestamp,
+    open: candle.open,
+    high: candle.high,
+    low: candle.low,
+    close: candle.close,
+  };
+  if (props.bodyHighlight.enabled) {
+    const color = bodyBarColor(candle, props.bodyHighlight.ranges);
+    if (color) Object.assign(bar, { color, wickColor: color, borderColor: color });
+  }
+  try {
+    api.candles.update(bar);
+  } catch {
+    // Lightweight Charts rejects an update older than the last bar; the next REST refresh repaints.
+  }
 }
