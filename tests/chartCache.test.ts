@@ -14,9 +14,9 @@ describe("chart caches", () => {
   });
 
   it("caches the live window briefly and historical pages much longer", () => {
-    expect(candleCacheTtlMs(undefined)).toBe(45_000);
+    expect(candleCacheTtlMs(undefined)).toBe(5_000);
     expect(candleCacheTtlMs(1_700_000_000)).toBe(6 * 60 * 60 * 1000);
-    expect(candleCacheControl(undefined)).toBe("private, max-age=30");
+    expect(candleCacheControl(undefined)).toBe("private, max-age=5");
     expect(candleCacheControl(1_700_000_000)).toBe("private, max-age=3600");
     expect(candleHttpKey("EURUSD", "1h", undefined, undefined)).not.toBe(candleHttpKey("EURUSD", "1h", 10, undefined));
   });
