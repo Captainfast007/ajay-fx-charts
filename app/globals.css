@@ -1223,3 +1223,13 @@ body.chart-fs-lock { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .d-view { animation: none; }
 }
+
+/* ===== Desktop: keep the chart time axis clear of the floating bottom bar (desktop only) ===== */
+@media (min-width: 768px) {
+  /* Bottom bar: 14px offset + 52px tall = 66px; reserve 76px so the time-axis labels end above it. */
+  .stage { padding-bottom: 76px; }
+}
+@media (min-width: 768px) and (max-width: 999px) {
+  /* Bottom pills shrink to 46px on narrow desktop widths. */
+  .stage { padding-bottom: 70px; }
+}
