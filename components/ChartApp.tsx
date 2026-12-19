@@ -6,6 +6,7 @@ import { AlertPanel } from "@/components/AlertPanel";
 import { BodyHighlighterDialog } from "@/components/BodyHighlighterDialog";
 import { DrawingToolbar } from "@/components/drawings/DrawingToolbar";
 import { ExplorePanel } from "@/components/ExplorePanel";
+import { DesktopHud, type HudIndicatorRow } from "@/components/desktop/DesktopHud";
 import { DesktopNav, type DesktopView } from "@/components/desktop/DesktopNav";
 import { ChartBar } from "@/components/mobile/ChartBar";
 import { ChartOverlay } from "@/components/mobile/ChartOverlay";
@@ -624,6 +625,49 @@ export function ChartApp() {
       .filter((item) => item.enabled)
       .map((item) => ({ id: String(item.id), name: item.name, ...(customErrors[String(item.id)] ? { error: customErrors[String(item.id)] } : {}) })),
     ...(previewIndicator ? [{ id: "preview", name: `${previewIndicator.name} (preview)`, ...(customErrors.preview ? { error: customErrors.preview } : {}) }] : []),
+  ];
+
+  // Desktop HUD rows (M2): built-ins first, then enabled custom indicators, then the preview.
+  const hudRows: HudIndicatorRow[] = [
+    ...(["sma", "ema", "rsi"] as const)
+      .filter((key) => indicators[key])
+      .map((key) => ({
+        key,
+        label: `${key.toUpperCase()} ${indicators[`${key}Length` as "smaLength" | "emaLength" | "rsiLength"]}`,
+        onToggleVisible: () => toggleIndicator(key, false),
+        onSettings: () => setDeskView("indicators"),
+        onRemove: () => toggleIndicator(key, false),
+      })),
+    ...(indicators.body.enabled
+      ? [
+          {
+            key: "body",
+            label: "Body %",
+            onToggleVisible: () => toggleIndicator("body", false),
+            onSettings: () => setBodyOpen(true),
+            onRemove: () => toggleIndicator("body", false),
+          },
+        ]
+      : []),
+    ...customIndicators
+      .filter((item) => item.enabled)
+      .map((item) => ({
+        key: `custom:${item.id}`,
+        label: item.name,
+        ...(customErrors[String(item.id)] ? { error: customErrors[String(item.id)] } : {}),
+        onToggleVisible: () => void patchCustom(item, { enabled: false }).then((message) => { if (message) setToast(message); }),
+        onSettings: () => setStudio({ editing: item }),
+        onRemove: () => void patchCustom(item, { enabled: false }).then((message) => { if (message) setToast(message); }),
+      })),
+    ...(previewIndicator
+      ? [
+          {
+            key: "preview",
+            label: `${previewIndicator.name} (preview)`,
+            ...(customErrors.preview ? { error: customErrors.preview } : {}),
+          },
+        ]
+      : []),
   ];
 
   async function createAlertAt(level: number) {
@@ -1279,6 +1323,20 @@ export function ChartApp() {
             />
           ) : null}
           {ready && painted.length === 0 && !error ? <div className="overlay">Loading candles…</div> : null}
+          <DesktopHud
+            title={instrument && instrument.category !== "forex" ? instrument.name : formatPair(symbol)}
+            badge={monogram(symbol)}
+            interval={interval}
+            market={(instrument?.category ?? "forex").toUpperCase()}
+            wsEnabled={Boolean(wsConfig?.enabled)}
+            wsStatus={wsStatus}
+            live={live}
+            price={quote ? formatPrice(symbol, quote.price) : last ? formatPrice(symbol, last.close) : "—"}
+            change={changeText}
+            tone={change == null ? "flat" : change >= 0 ? "up" : "down"}
+            ohlc={ohlc}
+            rows={hudRows}
+          />
           <ChartOverlay
             title={instrument && instrument.category !== "forex" ? instrument.name : formatPair(symbol)}
             badge={monogram(symbol)}

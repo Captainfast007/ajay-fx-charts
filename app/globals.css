@@ -1108,4 +1108,29 @@ body.chart-fs-lock { overflow: hidden; }
   .d-ind-row > span { flex: 1; }
   .d-ind-row label { display: flex; align-items: center; gap: 8px; flex: 1; }
   .d-ind-row input[type="number"] { width: 64px; }
+
+  /* Top-left transparent HUD (M2). Container ignores pointer events so the chart stays pannable. */
+  .d-hud { display: flex; position: absolute; z-index: 6; top: 12px; left: 12px; max-width: max(160px, min(520px, calc(50vw - 252px)));
+    flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; }
+  .d-hud button { pointer-events: auto; }
+  .d-hud-title { display: flex; align-items: center; gap: 8px; max-width: 100%; color: #d1d4dc; font-size: 14px; }
+  .d-hud-title strong { color: #fff; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .d-hud-meta { white-space: nowrap; color: #b2b5be; }
+  .d-hud-badge { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--brass); color: #1a1406; font-size: 10px; font-weight: 700; }
+  .d-hud-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #787b86; }
+  .d-hud-dot[data-live="true"] { background: #26a69a; }
+  .d-hud .ws-live { margin-left: 0; flex: none; }
+  .d-hud-price { font-size: 14px; font-variant-numeric: tabular-nums; color: #b2b5be; }
+  .d-hud-price b { font-weight: 500; }
+  .d-hud-price.up { color: var(--up); }
+  .d-hud-price.down { color: var(--down); }
+  .d-hud-ohlc { font-family: var(--font-mono), monospace; font-size: 12px; color: #b2b5be; }
+  .d-hud-ohlc strong { color: #fff; font-weight: 500; }
+  .d-hud-row { display: flex; align-items: center; gap: 6px; color: #b2b5be; font-size: 14px; }
+  .d-hud-label { margin-right: 4px; }
+  .d-hud-act { width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: #b2b5be; opacity: 0; }
+  .d-hud-row:hover .d-hud-act, .d-hud-act:focus-visible { opacity: 1; }
+  .d-hud-act:hover { color: #fff; }
+  .d-hud-toggle { width: 30px; height: 24px; display: grid; place-items: center; padding: 0;
+    border: 1px solid #3a3d47; border-radius: 5px; background: #000; color: #d1d4dc; }
 }

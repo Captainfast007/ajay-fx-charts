@@ -4,13 +4,14 @@ Spec: milestone files desktop-M1 … desktop-M4. Base: origin/main e735fec.
 
 ## Milestones
 - [x] M1: Desktop shell, full-bleed black canvas, top-center floating pill navigation
-- [ ] M2: Top-left compact HUD overlay + right-axis live price polish
+- [x] M2: Top-left compact HUD overlay + right-axis live price polish
 - [ ] M3: Floating bottom controls + draggable desktop favourites drawing bar
 - [ ] M4: Polish, overlay styling, keyboard shortcuts, responsive checks, full verification
 
 ## Files created / modified
 - Created: `components/desktop/DesktopNav.tsx`
 - Modified: `components/ChartApp.tsx`, `components/PriceChart.tsx` (palette lines only), `app/globals.css` (appended only), `PROGRESS.md`
+- M2 created: `components/desktop/DesktopHud.tsx`. M2 modified: `components/ChartApp.tsx` (HUD import, `hudRows`, `<DesktopHud>` in `.chart-wrap` before `<ChartOverlay>`), `app/globals.css` (HUD rules inside the existing desktop block). `PriceChart.tsx` untouched in M2.
 - `CLAUDE.md`: already contained the desktop redesign rules in the bundle; left unchanged (no duplicate append).
 
 ## Finalized contracts
@@ -25,7 +26,14 @@ Spec: milestone files desktop-M1 … desktop-M4. Base: origin/main e735fec.
 - Rendered as the first child of `<main className="stage">` so it stays visible in native/pseudo fullscreen.
 - Overlay: `<div className="d-view" data-view={deskView}>` with `.d-view-head` (`h2` + `.d-view-close` ×) rendered in `.stage` only when `deskView !== "chart"`. Contents reuse existing components/props: `Watchlist`, `AlertPanel` + `AlertList`, indicators (`.d-ind`: SMA/EMA/RSI via `toggleIndicator` / `setIndicatorLength`+`clampLength`, Body % + Set → `setBodyOpen(true)`, `CustomIndicatorList {...customListProps}`), `ProfilePanel`.
 - New import in ChartApp: `CustomIndicatorList` (already exported from `indicators/CustomIndicatorList.tsx`).
+- `DesktopHud` props: `{ title, badge, interval, market, wsEnabled, wsStatus: WsStatus, live, price, change, tone: "up"|"down"|"flat", ohlc: {time,open,high,low,close,volume?} | null, rows: HudIndicatorRow[] }`.
+- `HudIndicatorRow`: `{ key, label, error?, onToggleVisible?, onSettings?, onRemove? }` (both exported from `components/desktop/DesktopHud.tsx`).
+- Rows (built in ChartApp as `hudRows`): SMA/EMA/RSI (eye and × → `toggleIndicator(key,false)`, gear → `setDeskView("indicators")`); Body % (gear → `setBodyOpen(true)`); enabled custom indicators (eye and × → `patchCustom(item,{enabled:false})`, never delete; gear → `setStudio({editing:item})`); preview row (`"<name> (preview)"`, no buttons).
+- Live status: when `wsConfig.enabled`, the existing `.ws-live` markup (same `data-status`/title); otherwise `.d-hud-dot[data-live]`.
+- Chevron collapse state persisted in `localStorage` key `ajay-fx.desktop.hudCollapsed` (read in an effect, try/catch).
+- Right-axis candle-close countdown (optional) skipped.
 ### CSS
+- M2 classes (inside the desktop block): `.d-hud` (display:flex; max-width `max(160px, min(520px, calc(50vw - 252px)))` to stay clear of the nav), `.d-hud-title`, `.d-hud-meta`, `.d-hud-badge`, `.d-hud-dot`, `.d-hud-price(.up/.down)`, `.d-hud-ohlc`, `.d-hud-row`, `.d-hud-label`, `.d-hud-act`, `.d-hud-toggle`; `.d-hud .ws-live` resets margin.
 - Appended at the end of `app/globals.css`: base rule `.d-nav, .d-hud, .d-bottom, .d-view, .d-pop { display: none; }` followed by one `@media (min-width: 768px)` block.
 - Desktop block hides `.topbar, .toolbar, .readout, .rail, .slot, .chart-fs`; sets `.desk, .workspace, .stage, .chart-wrap` to `#000`; styles `.d-nav*`, `.d-view` (display: flex), `.d-view-head`, `.d-view-close`, `.d-ind*`.
 - Existing `@media (max-width: 767px)` blocks untouched.
@@ -41,12 +49,13 @@ Spec: milestone files desktop-M1 … desktop-M4. Base: origin/main e735fec.
 
 ## Verification
 - The bundle has no `package.json` / `node_modules`, so `npx tsc --noEmit && npx vitest run` and `npm run build` were NOT run. Run them in the full repo.
-- Done here: TypeScript syntax check (transpile) of ChartApp.tsx, PriceChart.tsx, DesktopNav.tsx passed; CSS braces balanced (463/463). No visual/browser check done.
+- M1: transpile syntax check of ChartApp.tsx, PriceChart.tsx, DesktopNav.tsx passed; CSS braces balanced. No visual/browser check done.
+- M2: `tsc`/`vitest`/`build` NOT run (no package.json in bundle). Transpile syntax check of ChartApp.tsx and DesktopHud.tsx passed; CSS braces balanced (484/484). Not browser-tested.
 
 ## Next step
-- Next milestone: M2
-- Files to touch next: components/desktop/DesktopHud.tsx, components/ChartApp.tsx, app/globals.css
+- Next milestone: M3
+- Files to touch next: components/desktop/DesktopBottomBar.tsx, components/desktop/DesktopPopovers.tsx, components/drawings/DrawingToolbar.tsx, components/ChartApp.tsx, app/globals.css
 - Notes / open issues:
-  - The `.ws-live` badge is hidden with the top bar on desktop until M2 moves it into the HUD (the WS itself keeps running).
+  - `.ws-live` now shows in the HUD on desktop (the top-bar copy stays hidden).
   - Overlays are basic right-side panels; M4 polishes them. Opening Pine Studio from the Indicators overlay leaves the overlay open behind the modal.
   - Run `npx tsc --noEmit && npx vitest run` (and `npm run build`) in the real repo to confirm.
