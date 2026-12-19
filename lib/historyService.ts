@@ -6,7 +6,7 @@ import { ProviderError, type MarketDataProvider } from "@/lib/providers/types";
 import type { Alignment, Candle } from "@/lib/types";
 
 const DAY = 86_400;
-const TIP_TTL_MS = 30_000;
+const TIP_TTL_MS = 5_000;
 
 export type ChartPage = {
   symbol: string;

@@ -24,8 +24,14 @@ describe("Twelve Data WS symbol mapping", () => {
     expect(toTwelveDataWsSymbol("ETHUSD")).toBe("ETH/USD");
   });
 
-  it("returns null for metals, indices and unknown symbols", () => {
-    for (const s of ["XAUUSD", "XAGUSD", "XPTUSD", "US100", "US500", "US30", "US2000", "XAU/USD", "RELIANCE.NS", ""]) {
+  it("maps gold to XAU/USD", () => {
+    expect(toTwelveDataWsSymbol("XAUUSD")).toBe("XAU/USD");
+    expect(toTwelveDataWsSymbol("XAU/USD")).toBe("XAU/USD");
+    expect(toTwelveDataWsSymbol("xauusd")).toBe("XAU/USD");
+  });
+
+  it("returns null for other metals, indices and unknown symbols", () => {
+    for (const s of ["XAGUSD", "XPTUSD", "US100", "US500", "US30", "US2000", "XAG/USD", "RELIANCE.NS", ""]) {
       expect(toTwelveDataWsSymbol(s)).toBeNull();
     }
   });
@@ -38,7 +44,8 @@ describe("Twelve Data WS symbol mapping", () => {
     expect(fromTwelveDataWsSymbol("EUR/USD", SYMBOLS)).toBe("EURUSD");
     expect(fromTwelveDataWsSymbol("BTC/USD", SYMBOLS)).toBe("BTCUSD");
     expect(fromTwelveDataWsSymbol("gbp/jpy", SYMBOLS)).toBe("GBPJPY");
-    expect(fromTwelveDataWsSymbol("XAU/USD", SYMBOLS)).toBeNull();
+    expect(fromTwelveDataWsSymbol("XAU/USD", SYMBOLS)).toBe("XAUUSD");
+    expect(fromTwelveDataWsSymbol("XAG/USD", SYMBOLS)).toBeNull();
     expect(fromTwelveDataWsSymbol("AAPL", ["AAPL", "EURUSD"])).toBe("AAPL");
   });
 });
@@ -56,15 +63,21 @@ describe("8-credit slot selection", () => {
   it("skips unsupported symbols and duplicates", () => {
     const picked = selectWsSymbols("GBPJPY", watch);
     expect(picked[0]).toBe("GBPJPY");
-    expect(picked).not.toContain("XAUUSD");
+    expect(picked).toContain("XAUUSD");
     expect(picked).not.toContain("US500");
     expect(picked.filter((s) => s === "GBPJPY")).toHaveLength(1);
-    expect(picked).toEqual(["GBPJPY", "GBPUSD", "USDJPY", "EURUSD", "AUDUSD", "NZDUSD", "EURJPY", "AUDJPY"]);
+    expect(picked).toEqual(["GBPJPY", "GBPUSD", "USDJPY", "XAUUSD", "EURUSD", "AUDUSD", "NZDUSD", "EURJPY"]);
+  });
+
+  it("gives slot 1 to gold when gold is active", () => {
+    const picked = selectWsSymbols("XAUUSD", watch);
+    expect(picked[0]).toBe("XAUUSD");
+    expect(picked.filter((s) => s === "XAUUSD")).toHaveLength(1);
   });
 
   it("does not spend a slot on an unsupported active symbol", () => {
-    const picked = selectWsSymbols("XAUUSD", watch);
-    expect(picked).not.toContain("XAUUSD");
+    const picked = selectWsSymbols("XAGUSD", watch);
+    expect(picked).not.toContain("XAGUSD");
     expect(picked[0]).toBe("GBPUSD");
     expect(picked.length).toBeLessThanOrEqual(8);
   });
@@ -185,16 +198,16 @@ describe("TwelveDataWsClient", () => {
 
   it("subscribes on open, sends only diffs, and never more than 8 symbols", () => {
     const { client } = make();
-    client.setSymbols(["EURUSD", "GBPUSD", "XAUUSD"]);
+    client.setSymbols(["EURUSD", "GBPUSD", "XAUUSD", "XAGUSD"]);
     client.start();
     const socket = FakeSocket.all[0];
     expect(socket.url.startsWith("wss://ws.twelvedata.com/v1/quotes/price?apikey=")).toBe(true);
     socket.open();
-    expect(socket.actions()).toEqual([{ action: "subscribe", params: { symbols: "EUR/USD,GBP/USD" } }]);
+    expect(socket.actions()).toEqual([{ action: "subscribe", params: { symbols: "EUR/USD,GBP/USD,XAU/USD" } }]);
 
     client.setSymbols(["GBPUSD", "USDJPY", "BTCUSD"]);
     expect(socket.actions().slice(1)).toEqual([
-      { action: "unsubscribe", params: { symbols: "EUR/USD" } },
+      { action: "unsubscribe", params: { symbols: "EUR/USD,XAU/USD" } },
       { action: "subscribe", params: { symbols: "USD/JPY,BTC/USD" } },
     ]);
 

@@ -2,7 +2,7 @@ import { getProvider } from "@/lib/providers";
 import { ProviderError } from "@/lib/providers/types";
 import type { Quote } from "@/lib/types";
 
-const TTL_MS = 30_000;
+const TTL_MS = 5_000;
 const cache = new Map<string, { at: number; quote: Quote }>();
 
 export async function getQuotes(symbols: string[]): Promise<{ quotes: Quote[]; warning?: string }> {

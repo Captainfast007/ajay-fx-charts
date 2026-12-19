@@ -1,11 +1,11 @@
 /** Latest chart window is briefly cached. A `before=` page is closed history and can sit longer. */
 export function candleCacheTtlMs(before: number | undefined): number {
-  return before == null ? 45_000 : 6 * 60 * 60 * 1000;
+  return before == null ? 5_000 : 6 * 60 * 60 * 1000;
 }
 
 /** Private so a shared cache never serves one trader's response to another. */
 export function candleCacheControl(before: number | undefined): string {
-  if (before == null) return "private, max-age=30";
+  if (before == null) return "private, max-age=5";
   return "private, max-age=3600";
 }
 

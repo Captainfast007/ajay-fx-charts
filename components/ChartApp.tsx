@@ -332,7 +332,9 @@ export function ChartApp() {
 
   useEffect(() => {
     if (!ready) return;
-    const id = window.setInterval(() => {
+    const refresh = () => {
+      // Pause REST polling while the tab/app is hidden (mobile battery, provider rate limits).
+      if (document.visibilityState === "hidden") return;
       void refreshQuotes(symbol);
       void refreshEvents(true);
       void loadCandles(symbol, interval, undefined, recallChart(chartKey(symbol, interval))?.candles.at(-1)?.time)
@@ -354,8 +356,16 @@ export function ChartApp() {
           setUpdatedAt(snapshot.updatedAt);
         })
         .catch(() => undefined);
-    }, 30_000);
-    return () => window.clearInterval(id);
+    };
+    const id = window.setInterval(refresh, 5_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [ready, symbol, interval, loadCandles, refreshQuotes, refreshEvents]);
 
   useEffect(() => {

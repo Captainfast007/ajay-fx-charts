@@ -26,15 +26,16 @@ export type LiveTick = {
 
 /**
  * App symbol -> Twelve Data WS symbol. Forex majors/minors and crypto are on
- * the free plan. Metals (XAU/USD, XAG/USD...), indices, and NSE stay null so
- * they keep the Yahoo REST refresh and never burn a WS credit.
+ * the free plan, and so is gold (XAU/USD), which this key streams live.
+ * Other metals (XAG/USD, XPT/USD), indices, and NSE stay null so they keep
+ * the REST refresh and never burn a WS credit.
  */
 export function toTwelveDataWsSymbol(symbol: string): string | null {
   const raw = symbol.trim().toUpperCase();
   const compact = raw.replaceAll("/", "").replaceAll("-", "");
   const instrument = getInstrument(compact);
   if (instrument) {
-    if (instrument.category === "forex" || instrument.category === "crypto") {
+    if (instrument.category === "forex" || instrument.category === "crypto" || compact === "XAUUSD") {
       return `${compact.slice(0, 3)}/${compact.slice(3)}`;
     }
     return null;
