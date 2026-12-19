@@ -1075,3 +1075,37 @@ body.chart-fs-lock { overflow: hidden; }
 .ws-live[data-status="connecting"] i { background: #e2b657; }
 @keyframes ws-pulse { 0% { box-shadow: 0 0 0 0 rgba(38, 166, 154, 0.55); } 100% { box-shadow: 0 0 0 6px rgba(38, 166, 154, 0); } }
 @media (prefers-reduced-motion: reduce) { .ws-live[data-status="connected"] i { animation: none; } }
+
+/* ===== Desktop redesign (TradingView-style full-bleed). Desktop only. ===== */
+.d-nav, .d-hud, .d-bottom, .d-view, .d-pop { display: none; }
+@media (min-width: 768px) {
+  /* Hide the old desktop chrome (still rendered for mobile). */
+  .topbar, .toolbar, .readout, .rail, .slot, .chart-fs { display: none; }
+
+  /* Black full-bleed canvas. */
+  .desk, .workspace, .stage, .chart-wrap { background: #000; }
+
+  /* Top-center floating pill navigation. */
+  .d-nav { position: absolute; z-index: 20; top: 12px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 2px; height: 44px; padding: 4px; border-radius: 999px;
+    background: rgba(31, 31, 31, 0.92); backdrop-filter: blur(12px); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); }
+  .d-nav-btn { height: 36px; padding: 0 20px; border: 0; border-radius: 999px; background: transparent;
+    color: #d1d4dc; font-size: 15px; font-weight: 500; white-space: nowrap; }
+  .d-nav-btn:hover { color: #fff; }
+  .d-nav-btn.on { background: #0a0a0a; color: #fff; font-weight: 600; }
+
+  /* Right-side view overlays (M4 polishes these). */
+  .d-view { display: flex; position: absolute; z-index: 18; top: 68px; right: 12px; bottom: 12px; width: min(380px, 40vw);
+    flex-direction: column; background: #0b0b0d; border: 1px solid #1f1f1f; border-radius: 16px; overflow: auto; }
+  .d-view-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid #1f1f1f; }
+  .d-view-head h2 { margin: 0; font-size: 15px; font-weight: 600; color: #fff; }
+  .d-view-close { width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: #d1d4dc; font-size: 20px; line-height: 1; }
+  .d-view-close:hover { background: #1f1f1f; color: #fff; }
+  .d-view .screen-title { display: none; }
+  .d-ind { display: flex; flex-direction: column; gap: 14px; padding: 12px 14px; }
+  .d-ind-list { display: flex; flex-direction: column; gap: 10px; }
+  .d-ind-row { display: flex; align-items: center; gap: 8px; color: #d1d4dc; font-size: 14px; }
+  .d-ind-row > span { flex: 1; }
+  .d-ind-row label { display: flex; align-items: center; gap: 8px; flex: 1; }
+  .d-ind-row input[type="number"] { width: 64px; }
+}

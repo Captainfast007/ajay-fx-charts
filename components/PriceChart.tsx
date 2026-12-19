@@ -140,23 +140,22 @@ export function PriceChart(props: Props) {
     const host = hostRef.current;
     if (!host) return;
     const digits = priceDigits(props.symbol);
-    // Phones get the full-bleed black chart; desktop keeps the original palette.
-    const phone = window.matchMedia("(max-width: 767px)").matches;
+    // Full-bleed black chart on phone and desktop.
     const chart = createChart(host, {
       autoSize: true,
       layout: {
-        background: { type: ColorType.Solid, color: phone ? "#000000" : "#131722" },
+        background: { type: ColorType.Solid, color: "#000000" },
         textColor: "#787b86",
         fontFamily: "IBM Plex Sans, sans-serif",
       },
       grid: {
-        vertLines: { color: phone ? "rgba(42, 46, 57, 0)" : "#2a2e39" },
-        horzLines: { color: phone ? "rgba(42, 46, 57, 0)" : "#2a2e39" },
+        vertLines: { color: "rgba(42, 46, 57, 0)" },
+        horzLines: { color: "rgba(42, 46, 57, 0)" },
       },
       crosshair: { mode: CrosshairMode.Normal },
-      rightPriceScale: { borderColor: phone ? "#1e222d" : "#2a2e39" },
+      rightPriceScale: { borderColor: "#1e222d" },
       timeScale: {
-        borderColor: phone ? "#1e222d" : "#2a2e39",
+        borderColor: "#1e222d",
         timeVisible: true,
         secondsVisible: false,
         tickMarkFormatter: (time: Time) => (typeof time === "number" ? formatIst(time).replace(" IST", "") : ""),

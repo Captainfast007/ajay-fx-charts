@@ -6,6 +6,7 @@ import { AlertPanel } from "@/components/AlertPanel";
 import { BodyHighlighterDialog } from "@/components/BodyHighlighterDialog";
 import { DrawingToolbar } from "@/components/drawings/DrawingToolbar";
 import { ExplorePanel } from "@/components/ExplorePanel";
+import { DesktopNav, type DesktopView } from "@/components/desktop/DesktopNav";
 import { ChartBar } from "@/components/mobile/ChartBar";
 import { ChartOverlay } from "@/components/mobile/ChartOverlay";
 import { IndicatorsSheet, MoreSheet, SymbolSheet, TimeframeSheet, type IndicatorKey } from "@/components/mobile/ChartSheets";
@@ -13,7 +14,7 @@ import { monogram } from "@/components/mobile/shared";
 import { useDrawings } from "@/components/drawings/useDrawings";
 import { PriceChart } from "@/components/PriceChart";
 import { PineStudioModal, type StudioDraft } from "@/components/indicators/PineStudioModal";
-import { CustomIndicatorsPanel } from "@/components/indicators/CustomIndicatorList";
+import { CustomIndicatorList, CustomIndicatorsPanel } from "@/components/indicators/CustomIndicatorList";
 import type { CustomIndicator, CustomInputValues } from "@/lib/indicators/types";
 import type { CustomIndicatorLegendItem } from "@/components/mobile/ChartOverlay";
 import { ProfilePanel } from "@/components/ProfilePanel";
@@ -95,6 +96,8 @@ export function ChartApp() {
   const [favourites, setFavourites] = useState<string[]>(DEFAULT_FAVOURITES);
   const [indicators, setIndicators] = useState<IndicatorPrefs>(DEFAULT_INDICATORS);
   const [bodyOpen, setBodyOpen] = useState(false);
+  // Desktop (>= 768px) view overlay; separate from the mobile `tab`.
+  const [deskView, setDeskView] = useState<DesktopView>("chart");
   const [webhookUrl, setWebhookUrl] = useState("");
   const [quotes, setQuotes] = useState<Quote[]>(() => recallQuotes());
   const [candles, setCandles] = useState<Candle[]>([]);
@@ -990,8 +993,17 @@ export function ChartApp() {
     onDelete: deleteCustom,
   };
 
+  useEffect(() => {
+    if (deskView === "chart") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDeskView("chart");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [deskView]);
+
   return (
-    <div ref={deskRef} className="desk" data-panel={panel ?? "none"} data-tab={tab} data-draw={drawOpen ? "on" : "off"}>
+    <div ref={deskRef} className="desk" data-panel={panel ?? "none"} data-tab={tab} data-draw={drawOpen ? "on" : "off"} data-dview={deskView}>
       <header className="topbar">
         <div className="brand">
           <strong>AJAY FX</strong>
@@ -1016,6 +1028,100 @@ export function ChartApp() {
       </header>
       <div className="workspace">
       <main ref={stageRef} className={pseudoFs ? "stage pseudo-fs" : "stage"}>
+        <DesktopNav view={deskView} onView={setDeskView} />
+        {deskView !== "chart" ? (
+          <div className="d-view" data-view={deskView}>
+            <div className="d-view-head">
+              <h2>
+                {deskView === "watch" ? "Watchlist" : deskView === "alerts" ? "Alerts" : deskView === "indicators" ? "Indicators" : "Profile"}
+              </h2>
+              <button type="button" className="d-view-close" aria-label="Close" onClick={() => setDeskView("chart")}>
+                ×
+              </button>
+            </div>
+            {deskView === "watch" ? (
+              <Watchlist
+                lists={lists}
+                listId={activeListId}
+                ready={listsReady}
+                quotes={liveQuotes}
+                active={symbol}
+                onSelect={selectSymbol}
+                onSwitch={rememberList}
+                onCreate={(name) => enqueueListWrite(() => writeList("/api/watchlists", "POST", { name }))}
+                onRename={(id, name) => enqueueListWrite(() => writeList(`/api/watchlists/${id}`, "PATCH", { name }))}
+                onDuplicate={(id) => enqueueListWrite(() => writeList("/api/watchlists", "POST", { copyFrom: id }))}
+                onDelete={(id) => enqueueListWrite(() => writeList(`/api/watchlists/${id}`, "DELETE"))}
+                onAdd={addSymbol}
+                onRemove={removeSymbol}
+              />
+            ) : null}
+            {deskView === "alerts" ? (
+              <>
+                <AlertPanel
+                  symbol={symbol}
+                  alerts={alerts}
+                  events={events}
+                  price={price}
+                  direction={direction}
+                  repeatMode={repeatMode}
+                  placeArmed={placeArmed}
+                  webhookUrl={webhookUrl}
+                  onPrice={setPrice}
+                  onDirection={setDirection}
+                  onRepeat={setRepeatMode}
+                  onArm={() => setPlaceArmed((value) => !value)}
+                  onCreate={() => void createAlert()}
+                  onUpdate={(id, patch) => void updateAlert(id, patch)}
+                  onDelete={(id) => void deleteAlert(id)}
+                  onWebhook={(url) => void saveWebhook(url)}
+                  onCheck={() => void checkNow()}
+                  checking={checking}
+                />
+                <AlertList alerts={alerts} onDelete={(id) => void deleteAlert(id)} />
+              </>
+            ) : null}
+            {deskView === "indicators" ? (
+              <div className="d-ind">
+                <div className="d-ind-list">
+                  {(["sma", "ema", "rsi"] as const).map((key) => (
+                    <label key={key} className="d-ind-row">
+                      <input type="checkbox" checked={indicators[key]} onChange={(event) => toggleIndicator(key, event.target.checked)} />
+                      <span>{key.toUpperCase()}</span>
+                      <input
+                        type="number"
+                        min={2}
+                        max={500}
+                        aria-label={`${key.toUpperCase()} length`}
+                        value={indicators[`${key}Length` as "smaLength" | "emaLength" | "rsiLength"]}
+                        onChange={(event) =>
+                          setIndicatorLength(key, clampLength(event.target.value, indicators[`${key}Length` as "smaLength" | "emaLength" | "rsiLength"]))
+                        }
+                      />
+                    </label>
+                  ))}
+                  <div className="d-ind-row">
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={indicators.body.enabled}
+                        onChange={(event) => setIndicators({ ...indicators, body: { ...indicators.body, enabled: event.target.checked } })}
+                      />
+                      <span>Body %</span>
+                    </label>
+                    <button type="button" className="ghost icon-mini" aria-label="Body % settings" onClick={() => setBodyOpen(true)}>
+                      Set
+                    </button>
+                  </div>
+                </div>
+                <CustomIndicatorList {...customListProps} />
+              </div>
+            ) : null}
+            {deskView === "profile" ? (
+              <ProfilePanel webhookUrl={webhookUrl} onWebhook={(url) => void saveWebhook(url)} onSignOut={() => void logout()} />
+            ) : null}
+          </div>
+        ) : null}
         <div className="toolbar">
           <select className="pair-jump" aria-label="Symbol" value={symbol} onChange={(event) => setSymbol(event.target.value)}>
             <SymbolOptions symbols={SYMBOLS} />
