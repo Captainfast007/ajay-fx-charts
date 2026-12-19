@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { ChevronDownIcon, ChevronUpIcon, LatestIcon, UndoIcon } from "@/components/mobile/shared";
 
+export type CustomIndicatorLegendItem = { id: string; name: string; error?: string };
+
 export type Ohlc = { time: string; open: string; high: string; low: string; close: string; volume?: string };
 
 type Props = {
@@ -13,6 +15,8 @@ type Props = {
   change: string;
   tone: "up" | "down" | "flat";
   legend: string[];
+  /** Custom indicator names, shown after the built-in legend. Optional. */
+  customLegend?: CustomIndicatorLegendItem[];
   ohlc: Ohlc | null;
   canUndo: boolean;
   placing: boolean;
@@ -25,6 +29,7 @@ type Props = {
 export function ChartOverlay(props: Props) {
   const [open, setOpen] = useState(true);
   const { ohlc } = props;
+  const custom = props.customLegend ?? [];
   return (
     <>
       <div className="m-overlay">
@@ -56,7 +61,13 @@ export function ChartOverlay(props: Props) {
             {item}
           </span>
         )) : null}
-        {props.legend.length ? (
+        {open ? custom.map((item) => (
+          <span key={`custom-${item.id}`} className="m-legend" title={item.error}>
+            {item.name}
+            {item.error ? " ⚠" : ""}
+          </span>
+        )) : null}
+        {props.legend.length || custom.length ? (
           <button type="button" className="m-legend-toggle" aria-expanded={open} aria-label={open ? "Hide indicator legend" : "Show indicator legend"} onClick={() => setOpen(!open)}>
             {open ? <ChevronUpIcon /> : <ChevronDownIcon />}
           </button>
