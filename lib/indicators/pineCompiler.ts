@@ -31,10 +31,45 @@ mult = input.float(2.0, "Multiplier", minval=0.1, step=0.1)
 [basis, upper, lower] = ta.bb(close, length, mult)
 plot(basis, title="Basis", color=color.blue)
 plot(upper, title="Upper", color=color.orange)
-plot(lower, title="Lower", color=color.orange)`}
+plot(lower, title="Lower", color=color.orange)`},
+{id:"candle-body-14d-atr",title:"Candle Body % + 14D ATR Highlighter",source:`//@version=5
+indicator("Candle Body % + 14D ATR Highlighter", overlay=true)
+
+range1_min = input.int(1, title="Range 1 Min (%)", minval=0, maxval=100)
+range1_max = input.int(49, title="Range 1 Max (%)", minval=0, maxval=100)
+range2_min = input.int(50, title="Range 2 Min (%)", minval=0, maxval=100)
+range2_max = input.int(69, title="Range 2 Max (%)", minval=0, maxval=100)
+range3_min = input.int(70, title="Range 3 Min (%)", minval=0, maxval=100)
+range3_max = input.int(100, title="Range 3 Max (%)", minval=0, maxval=100)
+
+color1_up = input.color(color.green, title="Range 1 Up Color")
+color1_down = input.color(color.red, title="Range 1 Down Color")
+color2_up = input.color(color.lime, title="Range 2 Up Color")
+color2_down = input.color(color.maroon, title="Range 2 Down Color")
+color3_up = input.color(color.teal, title="Range 3 Up Color")
+color3_down = input.color(color.purple, title="Range 3 Down Color")
+
+whiteBodyMin = input.float(67, title="White Body Min (%)", minval=0, maxval=100)
+whiteAtrMult = input.float(1.0, title="White Body vs Daily ATR", minval=0, step=0.1)
+atrLen = input.int(14, title="Daily ATR Length", minval=1)
+
+bodySize = math.abs(close - open)
+candleSize = high - low
+bodyRatioPercent = candleSize > 0 ? (bodySize / candleSize) * 100 : 0
+isUpCandle = close >= open
+
+inRange1 = bodyRatioPercent >= range1_min and bodyRatioPercent <= range1_max
+inRange2 = bodyRatioPercent >= range2_min and bodyRatioPercent <= range2_max
+inRange3 = bodyRatioPercent >= range3_min and bodyRatioPercent <= range3_max
+
+rangeColor = inRange3 ? (isUpCandle ? color3_up : color3_down) : inRange2 ? (isUpCandle ? color2_up : color2_down) : inRange1 ? (isUpCandle ? color1_up : color1_down) : na
+
+dailyAtr = request.security(syminfo.tickerid, "D", ta.atr(atrLen)[1])
+isWhite = bodyRatioPercent >= whiteBodyMin and not na(dailyAtr) and bodySize > whiteAtrMult * dailyAtr
+barcolor(isWhite ? color.white : rangeColor)`}
 ];
 const unsupported:[RegExp,string][]=[
-[/\brequest\s*\.\s*\w+/,"request.*"],[/\b(?:box|line|table|label)\s*\.\s*\w+/,"drawing objects"],[/\b(?:array|matrix|map)\s*\.\s*\w+/,"collections"],[/^\s*type\s+\w+/m,"user-defined type"],[/\bmethod\s+\w+/,"methods"],[/=>/,"user-defined functions"],[/\b(?:for|while)\s+\w+/,"loops"],[/\bswitch\b/,"switch"],[/\bstrategy\s*\(/,"strategy"],[/\bstrategy\s*\.\s*\w+/,"strategy.*"],[/\b(?:alertcondition|alert)\s*\(/,"alerts"],[/^\s*(?:library|import)\b/m,"library/import"]
+[/\brequest\s*\.\s*(?!security\b)\w+/,"request.*"],[/\b(?:box|line|table|label)\s*\.\s*\w+/,"drawing objects"],[/\b(?:array|matrix|map)\s*\.\s*\w+/,"collections"],[/^\s*type\s+\w+/m,"user-defined type"],[/\bmethod\s+\w+/,"methods"],[/=>/,"user-defined functions"],[/\b(?:for|while)\s+\w+/,"loops"],[/\bswitch\b/,"switch"],[/\bstrategy\s*\(/,"strategy"],[/\bstrategy\s*\.\s*\w+/,"strategy.*"],[/\b(?:alertcondition|alert)\s*\(/,"alerts"],[/^\s*(?:library|import)\b/m,"library/import"]
 ];
 const diag=(source:string,index:number,message:string,feature?:string):PineDiagnostic=>{const before=source.slice(0,index),line=before.split("\n").length,column=index-(before.lastIndexOf("\n")+1)+1;return {line,column,message,...(feature?{feature}:{})};};
 const argParts=(s:string)=>{const a:string[]=[];let start=0,depth=0,q="";for(let i=0;i<s.length;i++){const c=s[i];if(q){if(c===q&&s[i-1]!=="\\")q="";continue;}if(c==='"'||c==="'"){q=c;continue;}if("([{".includes(c))depth++;if(")]}".includes(c))depth--;if(c===","&&depth===0){a.push(s.slice(start,i).trim());start=i+1;}}if(s.slice(start).trim())a.push(s.slice(start).trim());return a;};
@@ -125,12 +160,12 @@ export function compilePine(source:string):PineCompileResult{
   if(call){const fn=call[1],a=argParts(call[2]);const get=(key:string,i:number,d?:string)=>named(a,key,i,d);
    if(fn==="plot"){const src=get("series",0,"close")!,title=(get("title",1,'"Plot"')??'"Plot"').replace(/^["']|["']$/g,""),color=expression(get("color",2,"color.blue")??"color.blue",li+1),style=get("style",4,"plot.style_line");const variable=`__plot_${outs.lines.length+outs.histograms.length}`;const hist=/histogram|columns/.test(style??"");decls.push(`const ${variable} = ${resolve(src,li+1)};`);if(hist)outs.histograms.push({name:title,color,variable});else outs.lines.push({name:title,color,variable,step:/stepline/.test(style??""),points:/circles|cross/.test(style??"")});if(/stepline|circles|cross/.test(style??"")){}continue;}
    if(fn==="hline"){const price=Number(get("price",0,"0"));if(!Number.isFinite(price)){errors.push({line:li+1,message:"hline price must be constant."});continue;}outs.hlines.push({price,color:expression(get("color",2,"color.gray")??"color.gray",li+1),title:get("title",1,'"')?.replace(/^["']|["']$/g,"")});continue;}
-   if(fn==="barcolor"||fn==="bgcolor"){outs[fn==="barcolor"?"barColors":"bgColors"]=resolve(get("color",0,"na")??"na",li+1);continue;}
+   if(fn==="barcolor"||fn==="bgcolor"){const key=fn==="barcolor"?"barColors":"bgColors";const next=resolve(get("color",0,"na")??"na",li+1);outs[key]=outs[key]?`ta.paint(${outs[key]},${next})`:next;continue;}
    if(fn==="plotshape"||fn==="plotchar"){const cond=resolve(get("series",0,"false")??"false",li+1),position=get("location",2,"location.abovebar"),shape=get("style",4,"shape.circle"),color=expression(get("color",3,"color.blue")??"color.blue",li+1),txt=get("text",5,"")??"";decls.push(`const __cond_${li}=${cond}; for(let i=0;i<n;i++) if(__cond_${li}[i]) markers.push({index:i,position:${JSON.stringify(position?.includes("below")?"belowBar":position?.includes("absolute")?"inBar":"aboveBar")},shape:${JSON.stringify(/triangleup|arrowup/.test(shape??"")?"arrowUp":/triangledown|arrowdown/.test(shape??"")?"arrowDown":/square|diamond|label/.test(shape??"")?"square":"circle")},color:${color},text:${JSON.stringify(txt.replace(/^["']|["']$/g,""))}});`);continue;}
    if(fn==="fill"){const x=get("plot1",0,"")??"",y=get("plot2",1,"")??"";outs.fills.push({a:x,b:y,color:expression(get("color",2,"color.blue")??"color.blue",li+1)});continue;}
   }
   if(/^\s*(?:if|else|for|while|switch)\b/.test(s)){errors.push({line:li+1,message:"Control-flow statement is outside the supported compiler subset."});continue;}
-  if(/=>|request\.|box\.|line\.|table\.|label\.|array\.|matrix\.|map\./.test(s))continue;
+  if(/=>|request\.(?!security\b)|box\.|line\.|table\.|label\.|array\.|matrix\.|map\./.test(s))continue;
   errors.push({line:li+1,message:`Unsupported or unrecognised statement: ${s.slice(0,80)}`});
  }
  if(!hasHeader){overlay=true;warnings.push("No indicator header found; assuming overlay=true.");}
