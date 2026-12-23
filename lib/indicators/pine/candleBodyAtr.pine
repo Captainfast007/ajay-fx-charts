@@ -1,0 +1,36 @@
+//@version=5
+indicator("Candle Body % + 14D ATR Highlighter", overlay=true)
+
+range1_min = input.int(1, title="Range 1 Min (%)", minval=0, maxval=100)
+range1_max = input.int(49, title="Range 1 Max (%)", minval=0, maxval=100)
+range2_min = input.int(50, title="Range 2 Min (%)", minval=0, maxval=100)
+range2_max = input.int(69, title="Range 2 Max (%)", minval=0, maxval=100)
+range3_min = input.int(70, title="Range 3 Min (%)", minval=0, maxval=100)
+range3_max = input.int(100, title="Range 3 Max (%)", minval=0, maxval=100)
+
+color1_up = input.color(color.green, title="Range 1 Up Color")
+color1_down = input.color(color.red, title="Range 1 Down Color")
+color2_up = input.color(color.lime, title="Range 2 Up Color")
+color2_down = input.color(color.maroon, title="Range 2 Down Color")
+color3_up = input.color(color.teal, title="Range 3 Up Color")
+color3_down = input.color(color.purple, title="Range 3 Down Color")
+
+whiteBodyMin = input.float(67, title="White Body Min (%)", minval=0, maxval=100)
+whiteAtrMult = input.float(1.0, title="White Body vs Daily ATR", minval=0, step=0.1)
+atrLen = input.int(14, title="Daily ATR Length", minval=1)
+
+bodySize = math.abs(close - open)
+candleSize = high - low
+bodyRatioPercent = candleSize > 0 ? (bodySize / candleSize) * 100 : 0
+isUpCandle = close >= open
+
+inRange1 = bodyRatioPercent >= range1_min and bodyRatioPercent <= range1_max
+inRange2 = bodyRatioPercent >= range2_min and bodyRatioPercent <= range2_max
+inRange3 = bodyRatioPercent >= range3_min and bodyRatioPercent <= range3_max
+
+rangeColor = inRange3 ? (isUpCandle ? color3_up : color3_down) : inRange2 ? (isUpCandle ? color2_up : color2_down) : inRange1 ? (isUpCandle ? color1_up : color1_down) : na
+
+// Daily ATR(14), last completed forex day only (no lookahead). White needs both filters.
+dailyAtr = request.security(syminfo.tickerid, "D", ta.atr(atrLen)[1])
+isWhite = bodyRatioPercent >= whiteBodyMin and not na(dailyAtr) and bodySize > whiteAtrMult * dailyAtr
+barcolor(isWhite ? color.white : rangeColor)

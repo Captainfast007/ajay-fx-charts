@@ -151,6 +151,7 @@ export function translateExpression(src: string, ctx: ExprContext): string {
     if (isP("(")) {
       const args = parseArgs();
       const list = args.join(",");
+      if (name === "request.security") return translateDailySecurity(args);
       if (name.startsWith("ta.")) return "ta." + name.slice(3) + "(" + list + ")";
       if (name.startsWith("math.")) {
         const fn = name.slice(5);
@@ -164,6 +165,7 @@ export function translateExpression(src: string, ctx: ExprContext): string {
     }
     if (name === "true" || name === "false") return name;
     if (name === "na") return "null";
+    if (name === "syminfo.tickerid" || name === "syminfo.ticker") return '"ticker"';
     if (SOURCE_NAMES.has(name)) return "ta." + name + "(candles)";
     if (name === "bar_index") return "ta.barIndex(candles)";
     if (name === "time") return "ta.time(candles)";
@@ -178,4 +180,16 @@ export function translateExpression(src: string, ctx: ExprContext): string {
   const result = parseTernary();
   if (p < toks.length) throw new Error("Unexpected '" + toks[p].v + "'.");
   return result;
+}
+
+const DAILY_TF = new Set(['"D"', '"1D"', '"D1"', '"d"', '"1d"']);
+
+/** Last completed daily ATR only. Other request.security forms stay unsupported. */
+function translateDailySecurity(args: string[]): string {
+  if (args.length < 3) throw new Error("request.security needs symbol, timeframe, and expression.");
+  if (!DAILY_TF.has(args[1])) throw new Error('request.security currently supports only the daily timeframe ("D").');
+  const expr = args[2].replace(/\s+/g, "");
+  const atr = /^(?:ta\.)?atr\((.+)\)$/.exec(expr) ?? /^ta\.ref\((?:ta\.)?atr\((.+)\),1\)$/.exec(expr);
+  if (!atr) throw new Error("request.security currently supports daily ta.atr(...) or ta.atr(...)[1] only.");
+  return "ta.dailyAtrCompleted(candles," + atr[1] + ")";
 }

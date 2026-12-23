@@ -1,5 +1,6 @@
 import { sma as builtinSma, ema as builtinEma, rsi as builtinRsi } from "@/lib/indicators";
 import type { Candle } from "@/lib/types";
+import { completedDailyAtr } from "./dailyAtr";
 
 export type Series = (number | null)[];
 export type Operand = number | boolean | string | null | Series;
@@ -48,6 +49,14 @@ export const createTa = () => {
   highest,lowest,sum:(s:Series,n:number)=>rolling(s,n,x=>x.reduce((a,b)=>a+b,0)),cum:(s:Series)=>{let a=0;return s.map(v=>v==null?null:(a+=v));},
   linreg:(s:Series,n:number,offset=0)=>rolling(s,n,x=>{const xm=(n-1)/2,ym=x.reduce((a,b)=>a+b,0)/n;let num=0,den=0;x.forEach((v,i)=>{num+=(i-xm)*(v-ym);den+=(i-xm)**2;});const slope=den?num/den:0;return ym+slope*((n-1)-offset-xm);}),
   tr,atr:(c:Candle[],n:number)=>rma(tr(c),n),
+  dailyAtrCompleted:(c:Candle[],n:number)=>completedDailyAtr(c,n),
+  paint:(prev:Operand,next:Operand)=>{
+    const n=Math.max(Array.isArray(prev)?prev.length:0,Array.isArray(next)?next.length:0);
+    const at=(s:Operand,i:number)=>Array.isArray(s)?s[i]:s;
+    const color=(v:unknown)=>typeof v==="string"&&v?v:null;
+    if(!n)return color(next)??color(prev);
+    return Array.from({length:n},(_,i)=>color(at(next,i))??color(at(prev,i)));
+  },
   macd:(s:Series,f=12,sl=26,sg=9)=>{const a=ta.ema(s,f),b=ta.ema(s,sl),m=map2(a,b,(x,y)=>x-y);return {macd:m,signal:ta.ema(m,sg),hist:map2(m,ta.ema(m,sg),(x,y)=>x-y)};},
   stoch:(c:Candle[],n=14)=>{const lo=lowest(source(c,"low"),n),hi=highest(source(c,"high"),n);return map2(map2(source(c,"close"),lo,(x,l)=>x-l),map2(hi,lo,(h,l)=>h-l),(a,b)=>b?100*a/b:null);},
   cci:(c:Candle[],n=20)=>{const tp=source(c,"hlc3"),ma=ta.sma(tp,n);return tp.map((v,i)=>{if(v==null||ma[i]==null||i<n-1)return null;const xs=tp.slice(i-n+1,i+1) as number[];const md=xs.reduce((a,x)=>a+Math.abs(x-ma[i]!),0)/n;return md? (v-ma[i]!)/(.015*md):0;});},

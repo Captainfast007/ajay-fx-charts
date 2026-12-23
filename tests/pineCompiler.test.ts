@@ -5,7 +5,8 @@ import {syntheticCandles} from "@/lib/indicators/synthetic";
 describe("offline Pine compiler",()=>{
  it("compiles and executes all starter templates",()=>{for(const t of PINE_TEMPLATES){const r=compilePine(t.source);expect(r.ok,`${t.id}: ${JSON.stringify(r)}`).toBe(true);if(r.ok){const run=runCustomIndicator(r.code,syntheticCandles(),Object.fromEntries(r.inputs.map(x=>[x.key,x.default])));expect(run.ok,`${t.id}: ${JSON.stringify(run)}`).toBe(true);}}});
  it("detects inputs and their defaults",()=>{const r=compilePine(PINE_TEMPLATES[0].source);expect(r.ok).toBe(true);if(r.ok)expect(r.inputs.map(x=>x.default)).toEqual([9,21]);});
- it("reports unsupported calls with source line numbers",()=>{const r=compilePine('//@version=5\nindicator("x")\nx = request.security("A", "D", close)');expect(r.ok).toBe(false);expect(r.unsupportedFeatures[0].line).toBe(3);});
+ it("reports unsupported calls with source line numbers",()=>{const r=compilePine('//@version=5\nindicator("x")\nx = request.security_lower_tf("A", "D", close)');expect(r.ok).toBe(false);expect(r.unsupportedFeatures[0].line).toBe(3);});
+ it("compiles daily ATR via request.security",()=>{const r=compilePine('//@version=5\nindicator("x")\ndailyAtr = request.security(syminfo.tickerid, "D", ta.atr(14)[1])\nplot(dailyAtr)');expect(r.ok,JSON.stringify(r)).toBe(true);});
  it("rejects oversized source",()=>{expect(compilePine("x".repeat(40001)).ok).toBe(false);});
  it("reports unknown statements with line numbers",()=>{const r=compilePine('//@version=5\nindicator("x")\nplot(close)\nfoo := bar');expect(r.ok).toBe(false);expect(!r.ok && r.errors[0].line).toBe(4);});
 describe("compiler: recursive := and typed var", () => {

@@ -31,12 +31,49 @@ mult = input.float(2.0, "Multiplier", minval=0.1, step=0.1)
 [basis, upper, lower] = ta.bb(close, length, mult)
 plot(basis, title="Basis", color=color.blue)
 plot(upper, title="Upper", color=color.orange)
-plot(lower, title="Lower", color=color.orange)`}
+plot(lower, title="Lower", color=color.orange)`},
+{id:"candle-body-14d-atr",title:"Candle Body % + 14D ATR Highlighter",source:`//@version=5
+indicator("Candle Body % + 14D ATR Highlighter", overlay=true)
+
+range1_min = input.int(1, title="Range 1 Min (%)", minval=0, maxval=100)
+range1_max = input.int(49, title="Range 1 Max (%)", minval=0, maxval=100)
+range2_min = input.int(50, title="Range 2 Min (%)", minval=0, maxval=100)
+range2_max = input.int(69, title="Range 2 Max (%)", minval=0, maxval=100)
+range3_min = input.int(70, title="Range 3 Min (%)", minval=0, maxval=100)
+range3_max = input.int(100, title="Range 3 Max (%)", minval=0, maxval=100)
+
+color1_up = input.color(color.green, title="Range 1 Up Color")
+color1_down = input.color(color.red, title="Range 1 Down Color")
+color2_up = input.color(color.lime, title="Range 2 Up Color")
+color2_down = input.color(color.maroon, title="Range 2 Down Color")
+color3_up = input.color(color.teal, title="Range 3 Up Color")
+color3_down = input.color(color.purple, title="Range 3 Down Color")
+
+whiteBodyMin = input.float(67, title="White Body Min (%)", minval=0, maxval=100)
+whiteAtrMult = input.float(1.0, title="White Body vs Daily ATR", minval=0, step=0.1)
+atrLen = input.int(14, title="Daily ATR Length", minval=1)
+
+bodySize = math.abs(close - open)
+candleSize = high - low
+bodyRatioPercent = candleSize > 0 ? (bodySize / candleSize) * 100 : 0
+isUpCandle = close >= open
+
+inRange1 = bodyRatioPercent >= range1_min and bodyRatioPercent <= range1_max
+inRange2 = bodyRatioPercent >= range2_min and bodyRatioPercent <= range2_max
+inRange3 = bodyRatioPercent >= range3_min and bodyRatioPercent <= range3_max
+
+rangeColor = inRange3 ? (isUpCandle ? color3_up : color3_down) : inRange2 ? (isUpCandle ? color2_up : color2_down) : inRange1 ? (isUpCandle ? color1_up : color1_down) : na
+
+dailyAtr = request.security(syminfo.tickerid, "D", ta.atr(atrLen)[1])
+isWhite = bodyRatioPercent >= whiteBodyMin and not na(dailyAtr) and bodySize > whiteAtrMult * dailyAtr
+barcolor(isWhite ? color.white : rangeColor)`}
 ];
 const unsupported:[RegExp,string][]=[
-[/\brequest\s*\.\s*\w+/,"request.*"],[/\b(?:box|line|table|label)\s*\.\s*\w+/,"drawing objects"],[/\b(?:array|matrix|map)\s*\.\s*\w+/,"collections"],[/^\s*type\s+\w+/m,"user-defined type"],[/\bmethod\s+\w+/,"methods"],[/=>/,"user-defined functions"],[/\b(?:for|while)\s+\w+/,"loops"],[/\bswitch\b/,"switch"],[/\bstrategy\s*\(/,"strategy"],[/\bstrategy\s*\.\s*\w+/,"strategy.*"],[/\b(?:alertcondition|alert)\s*\(/,"alerts"],[/^\s*(?:library|import)\b/m,"library/import"]
+[/\brequest\s*\.\s*(?!security\b)\w+/,"request.*"],[/\b(?:box|line|table|label)\s*\.\s*\w+/,"drawing objects"],[/\b(?:array|matrix|map)\s*\.\s*\w+/,"collections"],[/^\s*type\s+\w+/m,"user-defined type"],[/\bmethod\s+\w+/,"methods"],[/=>/,"user-defined functions"],[/\b(?:for|while)\s+\w+/,"loops"],[/\bswitch\b/,"switch"],[/\bstrategy\s*\(/,"strategy"],[/\bstrategy\s*\.\s*\w+/,"strategy.*"],[/\b(?:alertcondition|alert)\s*\(/,"alerts"],[/^\s*(?:library|import)\b/m,"library/import"]
 ];
 const diag=(source:string,index:number,message:string,feature?:string):PineDiagnostic=>{const before=source.slice(0,index),line=before.split("\n").length,column=index-(before.lastIndexOf("\n")+1)+1;return {line,column,message,...(feature?{feature}:{})};};
+const PINE_COLORS:Record<string,string>={red:"#f44336",green:"#4caf50",blue:"#2196f3",orange:"#ff9800",yellow:"#ffeb3b",purple:"#9c27b0",white:"#ffffff",gray:"#808080",aqua:"#00ffff",lime:"#00ff00",fuchsia:"#ff00ff",teal:"#008080",silver:"#c0c0c0",black:"#000000",maroon:"#800000",navy:"#000080",olive:"#808000"};
+const pineColor=(value:string)=>{const named=value.startsWith("color.")?PINE_COLORS[value.slice(6)]:undefined;return named??value;};
 const argParts=(s:string)=>{const a:string[]=[];let start=0,depth=0,q="";for(let i=0;i<s.length;i++){const c=s[i];if(q){if(c===q&&s[i-1]!=="\\")q="";continue;}if(c==='"'||c==="'"){q=c;continue;}if("([{".includes(c))depth++;if(")]}".includes(c))depth--;if(c===","&&depth===0){a.push(s.slice(start,i).trim());start=i+1;}}if(s.slice(start).trim())a.push(s.slice(start).trim());return a;};
 const named=(args:string[],key:string,idx:number,def?:string)=>{const n=args.find(x=>new RegExp("^"+key+"\\s*=").test(x));return n?n.slice(n.indexOf("=")+1).trim():args.filter(x=>!x.includes("="))[idx]??def;};
 
@@ -97,7 +134,7 @@ export function compilePine(source:string):PineCompileResult{
   const hm=s.match(/^(?:indicator|study)\s*\((.*)\)\s*$/);if(hm){hasHeader=true;const a=argParts(hm[1]);name=String(named(a,"shorttitle",1,named(a,"title",0,'"Custom indicator"'))).replace(/^["']|["']$/g,"")||"Custom indicator";overlay=named(a,"overlay",2,"false")==="true";continue;}
   if(/^(?:indicator|study)\s*\(/.test(s))continue;
   const inputMatch=s.match(/^([A-Za-z_]\w*)\s*=\s*input(?:\.(int|float|bool|string|color|source))?\s*\((.*)\)\s*$/);
-  if(inputMatch){const [,key,kind0,argText]=inputMatch;const a=argParts(argText);const kind=kind0??"float";const rawDefault=named(a,"defval",0,kind==="bool"?"false":kind==="string"||kind==="color"||kind==="source"?'"close"':"0");const def=rawDefault.replace(/^["']|["']$/g,"");const type=(kind==="int"?"int":kind==="bool"?"bool":kind==="string"?"string":kind==="color"?"color":kind==="source"?"source":"float") as CustomInputDef["type"];const label=(named(a,"title",1,`"${key}"`)??key).replace(/^["']|["']$/g,"");const d:any=type==="int"||type==="float"?Number(def):type==="bool"?def==="true":def;const item:CustomInputDef={key,label,type,default:d,...(named(a,"minval",2)?{min:Number(named(a,"minval",2))}:{}),...(named(a,"maxval",3)?{max:Number(named(a,"maxval",3))}:{}),...(named(a,"step",4)?{step:Number(named(a,"step",4))}:{})};if(type==="source")item.options=["close","open","high","low","hl2","hlc3","ohlc4"];inputs.push(item);declared.add(key);if(type==="source")sourceInputs.add(key);decls.push(`const ${key} = inputs.${key} ?? ${JSON.stringify(d)};`);if(type==="source")decls[decls.length-1]=`const ${key} = ta.source(candles, inputs.${key} ?? ${JSON.stringify(d)});`;continue;}
+  if(inputMatch){const [,key,kind0,argText]=inputMatch;const a=argParts(argText);const kind=kind0??"float";const rawDefault=named(a,"defval",0,kind==="bool"?"false":kind==="string"||kind==="color"||kind==="source"?'"close"':"0");const def=rawDefault.replace(/^["']|["']$/g,"");const type=(kind==="int"?"int":kind==="bool"?"bool":kind==="string"?"string":kind==="color"?"color":kind==="source"?"source":"float") as CustomInputDef["type"];const label=(named(a,"title",1,`"${key}"`)??key).replace(/^["']|["']$/g,"");const d:any=type==="int"||type==="float"?Number(def):type==="bool"?def==="true":type==="color"?pineColor(def):def;const item:CustomInputDef={key,label,type,default:d,...(named(a,"minval",2)?{min:Number(named(a,"minval",2))}:{}),...(named(a,"maxval",3)?{max:Number(named(a,"maxval",3))}:{}),...(named(a,"step",4)?{step:Number(named(a,"step",4))}:{})};if(type==="source")item.options=["close","open","high","low","hl2","hlc3","ohlc4"];inputs.push(item);declared.add(key);if(type==="source")sourceInputs.add(key);decls.push(`const ${key} = inputs.${key} ?? ${JSON.stringify(d)};`);if(type==="source")decls[decls.length-1]=`const ${key} = ta.source(candles, inputs.${key} ?? ${JSON.stringify(d)});`;continue;}
   const reassign=s.match(/^([A-Za-z_]\w*)\s*:=\s*(.+)$/);
   if(reassign){const [,id,rhs]=reassign;if(!declared.has(id)){errors.push({line:li+1,message:"Cannot assign to undeclared '"+id+"' with :=."});continue;}{const value=resolve(rhs,li+1);decls.push(referencesSelf(id,value)?loopAssign(id,value):(id+" = "+value+";"));}continue;}
   const singleIf=s.match(/^([A-Za-z_]\w*)\s*=\s*if\s+(.+)$/);
@@ -125,12 +162,12 @@ export function compilePine(source:string):PineCompileResult{
   if(call){const fn=call[1],a=argParts(call[2]);const get=(key:string,i:number,d?:string)=>named(a,key,i,d);
    if(fn==="plot"){const src=get("series",0,"close")!,title=(get("title",1,'"Plot"')??'"Plot"').replace(/^["']|["']$/g,""),color=expression(get("color",2,"color.blue")??"color.blue",li+1),style=get("style",4,"plot.style_line");const variable=`__plot_${outs.lines.length+outs.histograms.length}`;const hist=/histogram|columns/.test(style??"");decls.push(`const ${variable} = ${resolve(src,li+1)};`);if(hist)outs.histograms.push({name:title,color,variable});else outs.lines.push({name:title,color,variable,step:/stepline/.test(style??""),points:/circles|cross/.test(style??"")});if(/stepline|circles|cross/.test(style??"")){}continue;}
    if(fn==="hline"){const price=Number(get("price",0,"0"));if(!Number.isFinite(price)){errors.push({line:li+1,message:"hline price must be constant."});continue;}outs.hlines.push({price,color:expression(get("color",2,"color.gray")??"color.gray",li+1),title:get("title",1,'"')?.replace(/^["']|["']$/g,"")});continue;}
-   if(fn==="barcolor"||fn==="bgcolor"){outs[fn==="barcolor"?"barColors":"bgColors"]=resolve(get("color",0,"na")??"na",li+1);continue;}
+   if(fn==="barcolor"||fn==="bgcolor"){const key=fn==="barcolor"?"barColors":"bgColors";const next=resolve(get("color",0,"na")??"na",li+1);outs[key]=outs[key]?`ta.paint(${outs[key]},${next})`:next;continue;}
    if(fn==="plotshape"||fn==="plotchar"){const cond=resolve(get("series",0,"false")??"false",li+1),position=get("location",2,"location.abovebar"),shape=get("style",4,"shape.circle"),color=expression(get("color",3,"color.blue")??"color.blue",li+1),txt=get("text",5,"")??"";decls.push(`const __cond_${li}=${cond}; for(let i=0;i<n;i++) if(__cond_${li}[i]) markers.push({index:i,position:${JSON.stringify(position?.includes("below")?"belowBar":position?.includes("absolute")?"inBar":"aboveBar")},shape:${JSON.stringify(/triangleup|arrowup/.test(shape??"")?"arrowUp":/triangledown|arrowdown/.test(shape??"")?"arrowDown":/square|diamond|label/.test(shape??"")?"square":"circle")},color:${color},text:${JSON.stringify(txt.replace(/^["']|["']$/g,""))}});`);continue;}
    if(fn==="fill"){const x=get("plot1",0,"")??"",y=get("plot2",1,"")??"";outs.fills.push({a:x,b:y,color:expression(get("color",2,"color.blue")??"color.blue",li+1)});continue;}
   }
   if(/^\s*(?:if|else|for|while|switch)\b/.test(s)){errors.push({line:li+1,message:"Control-flow statement is outside the supported compiler subset."});continue;}
-  if(/=>|request\.|box\.|line\.|table\.|label\.|array\.|matrix\.|map\./.test(s))continue;
+  if(/=>|request\.(?!security\b)|box\.|line\.|table\.|label\.|array\.|matrix\.|map\./.test(s))continue;
   errors.push({line:li+1,message:`Unsupported or unrecognised statement: ${s.slice(0,80)}`});
  }
  if(!hasHeader){overlay=true;warnings.push("No indicator header found; assuming overlay=true.");}
