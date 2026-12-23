@@ -95,6 +95,7 @@ describe("Candle Body % + 14D ATR highlighter", () => {
     expect(compiled.name).toBe("Candle Body % + 14D ATR Highlighter");
     expect(compiled.inputs.find((i) => i.key === "whiteBodyMin")?.default).toBe(67);
     expect(compiled.inputs.find((i) => i.key === "whiteAtrMult")?.default).toBe(1);
+    expect(compiled.inputs.find((i) => i.key === "color1_up")?.default).toBe("#4caf50");
     const candles = fourHourSessions(20);
     const run = runCustomIndicator(
       compiled.code,
