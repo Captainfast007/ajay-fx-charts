@@ -82,6 +82,10 @@ type Props = {
   interval?: string;
   /** Reports the live-updated latest bar so the OHLC readout can follow ticks. */
   onLiveCandle?: (candle: Candle) => void;
+  /** Reports whether the user has scrolled back in history (shows TradingView-style >> button). */
+  onScrolledBack?: (scrolled: boolean) => void;
+  /** Fires when the user double-taps the price scale to reset auto-scale. */
+  onAutoScaleReset?: () => void;
 };
 
 type AlertMove = { id: number; start: number; price: number; x: number; y: number };
@@ -203,11 +207,19 @@ export function PriceChart(props: Props) {
     apiRef.current = api;
     prevRef.current = null;
 
+    let wasScrolledBack = false;
     const onRange = () => {
       const range = chart.timeScale().getVisibleLogicalRange();
       if (!range) return;
       const info = candles.barsInLogicalRange(range);
       if (info && info.barsBefore < 20) propsRef.current.onNeedHistory();
+      if (info) {
+        const scrolled = info.barsAfter > 3;
+        if (scrolled !== wasScrolledBack) {
+          wasScrolledBack = scrolled;
+          propsRef.current.onScrolledBack?.(scrolled);
+        }
+      }
     };
     chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
     chart.subscribeCrosshairMove((param) => {
@@ -237,6 +249,7 @@ export function PriceChart(props: Props) {
     let began = false;
     let activeTouch: number | null = null;
     let hold: ChartHold | null = null;
+    let lastScaleTap = 0;
     const element = chart.chartElement();
     const root = rootRef.current ?? host;
     root.style.touchAction = "none";

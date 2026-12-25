@@ -23,6 +23,7 @@ type Props = {
   onOpacity: (opacity: number) => void;
   onLabel: (text: string) => void;
   onCreateAlert: () => void;
+  onDone?: () => void;
   pickerOpen: boolean;
   onOpenPicker: () => void;
   onClosePicker: () => void;
@@ -128,7 +129,10 @@ export function DrawingToolbar(props: Props) {
             </div>
           ) : null}
           <button type="button" className={props.magnet ? "draw-btn on" : "draw-btn"} aria-label="Magnet" aria-pressed={props.magnet} title="Snap to OHLC" onClick={() => props.onMagnet(!props.magnet)}>
-            ⌖
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 4v7a6 6 0 0 0 12 0V4" />
+              <path d="M4 4h4M16 4h4M4 8h4M16 8h4" />
+            </svg>
           </button>
           <button type="button" className="draw-btn" aria-label="Undo" title="Undo" disabled={!props.canUndo} onClick={props.onUndo}>
             ↩
@@ -153,6 +157,11 @@ export function DrawingToolbar(props: Props) {
           {props.selected?.kind === "hline" ? (
             <button type="button" className="draw-btn alert-from-line" aria-label="Create alert at this price" title="Create alert at this price" onClick={props.onCreateAlert}>
               ⚑
+            </button>
+          ) : null}
+          {props.selected && props.onDone ? (
+            <button type="button" className="draw-btn draw-done" aria-label="Done editing drawing" title="Done" onClick={props.onDone}>
+              ✓
             </button>
           ) : null}
         </div>
