@@ -2073,3 +2073,53 @@ body.chart-fs-lock { overflow: hidden; }
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
   }
 }
+
+
+/* Vertical slide on the mobile symbol and timeframe pills. */
+@media (max-width: 767px) {
+  .m-pill-sym { position: relative; }
+  .m-sym, .m-tf { touch-action: none; user-select: none; -webkit-user-select: none; }
+  .m-sym-code, .m-tf > span { display: inline-block; }
+  .m-slide-up { animation: m-slide-up 0.2s ease-out; }
+  .m-slide-down { animation: m-slide-down 0.2s ease-out; }
+  @keyframes m-slide-up {
+    from { transform: translateY(10px); opacity: 0.35; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  @keyframes m-slide-down {
+    from { transform: translateY(-10px); opacity: 0.35; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  .m-reel {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    z-index: 12;
+    min-width: 92px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 10px;
+    border-radius: 12px;
+    background: rgba(20, 20, 20, 0.96);
+    border: 1px solid #2e2e2e;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+    pointer-events: none;
+  }
+  .m-reel-symbol { left: 8px; }
+  .m-reel-timeframe { left: auto; right: 4px; }
+  .m-reel-side {
+    color: #7a7a7a;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+  .m-reel-active {
+    color: #f2f2f2;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 20px;
+    font-variant-numeric: tabular-nums;
+  }
+}

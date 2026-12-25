@@ -10,6 +10,7 @@ import { DesktopBottomBar } from "@/components/desktop/DesktopBottomBar";
 import { DesktopHud, type HudIndicatorRow } from "@/components/desktop/DesktopHud";
 import { DesktopNav, type DesktopView } from "@/components/desktop/DesktopNav";
 import { ChartBar } from "@/components/mobile/ChartBar";
+import { orderTimeframes } from "@/lib/mobileSlide";
 import { ChartOverlay } from "@/components/mobile/ChartOverlay";
 import { IndicatorsSheet, MoreSheet, SymbolSheet, TimeframeSheet, type IndicatorKey } from "@/components/mobile/ChartSheets";
 import { monogram } from "@/components/mobile/shared";
@@ -1484,10 +1485,14 @@ export function ChartApp() {
         <ChartBar
           symbol={symbol}
           interval={interval}
+          symbolOrder={watchlistSymbols.length ? watchlistSymbols : [...SYMBOLS]}
+          timeframeOrder={orderTimeframes(["1m", "3m", "5m", "15m", "30m", "45m", "1h", "2h", "3h", "4h", "1D", "1W", "1M", ...favourites, interval])}
           drawOpen={drawOpen}
           hasAlert={alerts.some((alert) => alert.symbol === symbol && alert.enabled)}
           onSymbol={() => setSheet("symbol")}
           onTimeframe={() => setSheet("timeframe")}
+          onSymbolChange={setSymbol}
+          onTimeframeChange={setInterval}
           onDraw={toggleDraw}
           onIndicators={() => setSheet("indicators")}
           onAlert={openMore}
