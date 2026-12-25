@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDownIcon, ChevronUpIcon, LatestIcon, UndoIcon } from "@/components/mobile/shared";
+import { ChevronDownIcon, ChevronUpIcon, LatestIcon, UndoIcon, badgeStyle } from "@/components/mobile/shared";
 
 export type CustomIndicatorLegendItem = { id: string; name: string; error?: string };
 
 export type Ohlc = { time: string; open: string; high: string; low: string; close: string; volume?: string };
 
 type Props = {
+  symbol?: string;
+  interval?: string;
   title: string;
   badge: string;
   live: boolean;
@@ -30,14 +32,16 @@ export function ChartOverlay(props: Props) {
   const [open, setOpen] = useState(true);
   const { ohlc } = props;
   const custom = props.customLegend ?? [];
+  const symKey = props.symbol ?? props.badge;
   return (
     <>
       <div className="m-overlay">
         <div className="m-title">
-          <span className="m-badge" aria-hidden="true">
+          <span className="m-badge" style={badgeStyle(symKey)} aria-hidden="true">
             {props.badge}
           </span>
           <strong>{props.title}</strong>
+          {props.interval ? <span className="m-tf-tag">{props.interval}</span> : null}
           <span className="m-live" data-live={props.live} title={props.live ? "Live" : "Waiting for data"}>
             <i />
           </span>
@@ -48,7 +52,6 @@ export function ChartOverlay(props: Props) {
         </div>
         {ohlc ? (
           <div className="m-ohlc">
-            <span>{ohlc.time}</span>
             <span>O <strong>{ohlc.open}</strong></span>
             <span>H <strong>{ohlc.high}</strong></span>
             <span>L <strong>{ohlc.low}</strong></span>
@@ -73,9 +76,11 @@ export function ChartOverlay(props: Props) {
           </button>
         ) : null}
       </div>
-      <button type="button" className="m-corner m-undo" aria-label="Undo drawing" disabled={!props.canUndo} onClick={props.onUndo}>
-        <UndoIcon />
-      </button>
+      {props.canUndo ? (
+        <button type="button" className="m-corner m-undo" aria-label="Undo drawing" onClick={props.onUndo}>
+          <UndoIcon />
+        </button>
+      ) : null}
       <button type="button" className="m-corner m-latest" aria-label="Go to latest candle" onClick={props.onLatest}>
         <LatestIcon />
       </button>

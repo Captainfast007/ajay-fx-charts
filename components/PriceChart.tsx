@@ -35,7 +35,7 @@ import type { DrawingTool } from "@/components/drawings/DrawingToolbar";
 import { hitTestDrawings, magnetPrice, nearestAlertLine } from "@/lib/drawings/geometry";
 import type { Drawing, DrawingKind, DrawingPoint } from "@/lib/drawings/model";
 import { bodyBarColor } from "@/lib/bodyHighlighter";
-import { formatIst } from "@/lib/format";
+import { formatIst, formatIstTick } from "@/lib/format";
 import type { LinePoint } from "@/lib/indicators";
 import { activeIndicators, mergeBarColors, type RenderItem } from "@/lib/indicators/customMapping";
 import { createCustomState, syncCustom, type CustomState } from "@/lib/indicators/customRender";
@@ -147,20 +147,26 @@ export function PriceChart(props: Props) {
       autoSize: true,
       layout: {
         background: { type: ColorType.Solid, color: "#000000" },
-        textColor: "#787b86",
-        fontFamily: "IBM Plex Sans, sans-serif",
+        textColor: "#8c8c8c",
+        fontFamily: '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif',
+        fontSize: 11,
       },
       grid: {
-        vertLines: { color: "rgba(42, 46, 57, 0)" },
-        horzLines: { color: "rgba(42, 46, 57, 0)" },
+        vertLines: { color: typeof window !== "undefined" && window.innerWidth < 768 ? "rgba(255, 255, 255, 0.045)" : "rgba(42, 46, 57, 0)", style: LineStyle.Dotted },
+        horzLines: { color: typeof window !== "undefined" && window.innerWidth < 768 ? "rgba(255, 255, 255, 0.045)" : "rgba(42, 46, 57, 0)", style: LineStyle.Dotted },
       },
-      crosshair: { mode: CrosshairMode.Normal },
-      rightPriceScale: { borderColor: "#1e222d" },
+      crosshair: {
+        mode: CrosshairMode.Normal,
+        vertLine: { color: "#4a4a4a", labelBackgroundColor: "#262626" },
+        horzLine: { color: "#4a4a4a", labelBackgroundColor: "#262626" },
+      },
+      rightPriceScale: { borderColor: "#1f1f1f" },
       timeScale: {
-        borderColor: "#1e222d",
+        borderColor: "#1f1f1f",
         timeVisible: true,
         secondsVisible: false,
-        tickMarkFormatter: (time: Time) => (typeof time === "number" ? formatIst(time).replace(" IST", "") : ""),
+        rightOffset: 6,
+        tickMarkFormatter: (time: Time, tickMarkType: number) => (typeof time === "number" ? formatIstTick(time, tickMarkType) : ""),
       },
       localization: {
         timeFormatter: (time: Time) => (typeof time === "number" ? formatIst(time) : ""),
@@ -626,8 +632,10 @@ export function PriceChart(props: Props) {
   useEffect(() => {
     const api = apiRef.current;
     if (!api) return;
-    const color = props.gridVisible ? "#2a2e39" : "rgba(42, 46, 57, 0)";
-    api.chart.applyOptions({ grid: { vertLines: { color }, horzLines: { color } } });
+    const mobile = typeof window !== "undefined" && window.innerWidth < 768;
+    const color = props.gridVisible ? "#2a2e39" : mobile ? "rgba(255, 255, 255, 0.045)" : "rgba(42, 46, 57, 0)";
+    const style = props.gridVisible ? LineStyle.Solid : LineStyle.Dotted;
+    api.chart.applyOptions({ grid: { vertLines: { color, style }, horzLines: { color, style } } });
   }, [props.gridVisible, props.symbol, props.rsi != null]);
 
 

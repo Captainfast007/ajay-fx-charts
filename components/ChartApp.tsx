@@ -1176,7 +1176,7 @@ export function ChartApp() {
                   onCheck={() => void checkNow()}
                   checking={checking}
                 />
-                <AlertList alerts={alerts} onDelete={(id) => void deleteAlert(id)} />
+                <AlertList alerts={alerts} onDelete={(id) => void deleteAlert(id)} onCreate={() => { setTab("chart"); setSheet("more"); }} />
               </>
             ) : null}
             {deskView === "indicators" ? (
@@ -1394,6 +1394,8 @@ export function ChartApp() {
             rows={hudRows}
           />
           <ChartOverlay
+            symbol={symbol}
+            interval={interval}
             title={instrument && instrument.category !== "forex" ? instrument.name : formatPair(symbol)}
             badge={monogram(symbol)}
             live={live}
@@ -1607,7 +1609,7 @@ export function ChartApp() {
           onCheck={() => void checkNow()}
           checking={checking}
         />
-        <AlertList alerts={alerts} onDelete={(id) => void deleteAlert(id)} />
+        <AlertList alerts={alerts} onDelete={(id) => void deleteAlert(id)} onCreate={() => { setTab("chart"); setSheet("more"); }} />
       </aside>
       {tab === "explore" ? (
         <div className="screen">
