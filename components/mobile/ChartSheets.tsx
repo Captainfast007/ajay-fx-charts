@@ -1,21 +1,53 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { badgeStyle, instrumentDescription, monogram, SearchGlyph } from "@/components/mobile/shared";
+import { changePercent, formatPercent } from "@/lib/format";
 import { formatInterval, parseInterval } from "@/lib/intervals";
-import { formatPair } from "@/lib/pairs";
-import type { Direction, IndicatorPrefs, RepeatMode } from "@/lib/types";
+import { CATEGORIES, formatPair, formatPrice, getInstrument } from "@/lib/pairs";
+import type { Direction, IndicatorPrefs, Quote, RepeatMode } from "@/lib/types";
 import { CustomIndicatorList } from "@/components/indicators/CustomIndicatorList";
 import type { CustomIndicatorListProps } from "@/components/indicators/CustomIndicatorList";
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const [dragY, setDragY] = useState(0);
+  const swipe = useRef<{ y: number; t: number } | null>(null);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
   }, [onClose]);
+
+  function startSwipe(event: ReactPointerEvent<HTMLDivElement>) {
+    if ((event.target as HTMLElement).closest("button")) return;
+    swipe.current = { y: event.clientY, t: Date.now() };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function moveSwipe(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!swipe.current) return;
+    setDragY(Math.max(0, event.clientY - swipe.current.y));
+  }
+
+  function endSwipe(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!swipe.current) return;
+    const dy = Math.max(0, event.clientY - swipe.current.y);
+    const dt = Math.max(1, Date.now() - swipe.current.t);
+    swipe.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    setDragY(0);
+    if (dy > 72 || (dy > 28 && dy / dt > 0.45)) onClose();
+  }
 
   return (
     <div
@@ -24,14 +56,28 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="m-sheet" role="dialog" aria-modal="true" aria-label={title}>
-        <div className="m-grab" aria-hidden="true" />
-        <header>
-          <h2>{title}</h2>
-          <button type="button" className="m-x" aria-label="Close" onClick={onClose}>
-            ×
-          </button>
-        </header>
+      <div
+        className="m-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        style={dragY > 0 ? { transform: `translateY(${dragY}px)`, transition: "none" } : undefined}
+      >
+        <div
+          className="m-sheet-drag"
+          onPointerDown={startSwipe}
+          onPointerMove={moveSwipe}
+          onPointerUp={endSwipe}
+          onPointerCancel={endSwipe}
+        >
+          <div className="m-grab" aria-hidden="true" />
+          <header>
+            <h2>{title}</h2>
+            <button type="button" className="m-x" aria-label="Close" onClick={onClose}>
+              ×
+            </button>
+          </header>
+        </div>
         <div className="m-sheet-body">{children}</div>
       </div>
     </div>
@@ -41,19 +87,29 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 export function SymbolSheet({
   symbols,
   active,
+  quotes = [],
+  recent = [],
   onSelect,
   onClose,
 }: {
   symbols: readonly string[];
   active: string;
+  quotes?: Quote[];
+  recent?: string[];
   onSelect: (symbol: string) => void;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
+  const [cat, setCat] = useState<string>("all");
+  const bySymbol = new Map(quotes.map((q) => [q.symbol, q]));
   const needle = query.replace(/[\s/]/g, "").toLowerCase();
-  const results = symbols.filter((symbol) =>
-    `${symbol}${instrumentDescription(symbol)}`.replace(/[\s/]/g, "").toLowerCase().includes(needle),
-  );
+  const results = symbols.filter((symbol) => {
+    if (cat !== "all" && getInstrument(symbol)?.category !== cat) return false;
+    if (!needle) return true;
+    return `${symbol}${instrumentDescription(symbol)}`.replace(/[\s/]/g, "").toLowerCase().includes(needle);
+  });
+  const recentList = recent.filter((s) => symbols.includes(s)).slice(0, 5);
+
   return (
     <Sheet title="Symbol search" onClose={onClose}>
       <div className="m-search-wrap">
@@ -66,22 +122,67 @@ export function SymbolSheet({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
+        {query ? (
+          <button type="button" className="m-search-clear" aria-label="Clear search" onClick={() => setQuery("")}>
+            ×
+          </button>
+        ) : null}
       </div>
+
+      <div className="m-cat-pills" role="tablist" aria-label="Symbol categories">
+        <button type="button" role="tab" aria-selected={cat === "all"} className={cat === "all" ? "m-cat-pill on" : "m-cat-pill"} onClick={() => setCat("all")}>
+          All
+        </button>
+        {CATEGORIES.map((c) => (
+          <button key={c.id} type="button" role="tab" aria-selected={cat === c.id} className={cat === c.id ? "m-cat-pill on" : "m-cat-pill"} onClick={() => setCat(c.id)}>
+            {c.label}
+          </button>
+        ))}
+      </div>
+
+      {!needle && cat === "all" && recentList.length > 0 ? (
+        <div className="m-recent-sec">
+          <div className="m-sec-label">Recent</div>
+          <div className="m-recent-row">
+            {recentList.map((symbol) => (
+              <button
+                key={symbol}
+                type="button"
+                className={symbol === active ? "m-recent-chip on" : "m-recent-chip"}
+                onClick={() => onSelect(symbol)}
+              >
+                {symbol}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <div className="m-list m-symbols">
         {results.length === 0 ? <p className="watch-empty">No matching symbols.</p> : null}
-        {results.map((symbol) => (
-          <div key={symbol} className={symbol === active ? "wl-row on" : "wl-row"}>
-            <button type="button" className="wl-main" onClick={() => onSelect(symbol)}>
-              <span className="wl-badge" style={badgeStyle(symbol)} aria-hidden="true">
-                {monogram(symbol)}
-              </span>
-              <span className="wl-name">
-                <b>{formatPair(symbol)}</b>
-                <small>{instrumentDescription(symbol)}</small>
-              </span>
-            </button>
-          </div>
-        ))}
+        {results.map((symbol) => {
+          const quote = bySymbol.get(symbol);
+          const pct = quote ? changePercent(quote.price, quote.previousClose) : null;
+          return (
+            <div key={symbol} className={symbol === active ? "wl-row on" : "wl-row"}>
+              <button type="button" className="wl-main" onClick={() => onSelect(symbol)}>
+                <span className="wl-badge" style={badgeStyle(symbol)} aria-hidden="true">
+                  {monogram(symbol)}
+                </span>
+                <span className="wl-name">
+                  <b>{formatPair(symbol)}</b>
+                  <small>{instrumentDescription(symbol)}</small>
+                </span>
+                {quote ? (
+                  <span className="wl-num">
+                    <b>{formatPrice(symbol, quote.price)}</b>
+                    <small className={pct == null ? "" : pct >= 0 ? "up" : "down"}>{formatPercent(pct)}</small>
+                  </span>
+                ) : null}
+              </button>
+            </div>
+          );
+        })}
       </div>
     </Sheet>
   );
@@ -243,6 +344,11 @@ export function IndicatorsSheet({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
+        {query ? (
+          <button type="button" className="m-search-clear" aria-label="Clear indicator search" onClick={() => setQuery("")}>
+            ×
+          </button>
+        ) : null}
       </div>
 
       {rows.length > 0 || showBody ? (

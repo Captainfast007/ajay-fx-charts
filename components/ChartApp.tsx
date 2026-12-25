@@ -10,6 +10,7 @@ import { DesktopBottomBar } from "@/components/desktop/DesktopBottomBar";
 import { DesktopHud, type HudIndicatorRow } from "@/components/desktop/DesktopHud";
 import { DesktopNav, type DesktopView } from "@/components/desktop/DesktopNav";
 import { ChartBar } from "@/components/mobile/ChartBar";
+import { orderTimeframes } from "@/lib/mobileSlide";
 import { ChartOverlay } from "@/components/mobile/ChartOverlay";
 import { IndicatorsSheet, MoreSheet, SymbolSheet, TimeframeSheet, type IndicatorKey } from "@/components/mobile/ChartSheets";
 import { monogram } from "@/components/mobile/shared";
@@ -144,6 +145,9 @@ export function ChartApp() {
   const [symbolReq, setSymbolReq] = useState(0);
   const [deskGrid, setDeskGrid] = useState(false);
   const [toast, setToast] = useState("");
+  const [scrolledBack, setScrolledBack] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const [recentSymbols, setRecentSymbols] = useState<string[]>([]);
   const placingFromSheet = useRef(false);
   const [lists, setLists] = useState<WatchlistRecord[]>([]);
   const [activeListId, setActiveListId] = useState<number | null>(null);
@@ -271,6 +275,8 @@ export function ChartApp() {
         if (next.warning) setError(next.warning);
       } catch (err) {
         if (!cancelled && !known) setError(err instanceof Error ? err.message : "Could not load candles.");
+      } finally {
+        if (!cancelled) setSwitching(false);
       }
     })();
     void refreshQuotes(symbol);
@@ -696,6 +702,22 @@ export function ChartApp() {
   }, [drawings.selectedId]);
 
   useEffect(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("ajayfx.recent.symbols.v1") || "[]");
+      if (Array.isArray(raw)) setRecentSymbols(raw.filter((s): s is string => typeof s === "string").slice(0, 5));
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (!symbol) return;
+    setRecentSymbols((prev) => {
+      const next = [symbol, ...prev.filter((s) => s !== symbol)].slice(0, 5);
+      try { localStorage.setItem("ajayfx.recent.symbols.v1", JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }, [symbol]);
+
+  useEffect(() => {
     if (!toast) return;
     const id = window.setTimeout(() => setToast(""), 2200);
     return () => window.clearTimeout(id);
@@ -716,7 +738,8 @@ export function ChartApp() {
   }
 
   function openMore() {
-    if (!price && last) setPrice(formatPrice(symbol, last.close));
+    const liveVal = quote?.price ?? last?.close;
+    if (liveVal != null) setPrice(formatPrice(symbol, liveVal));
     setSheet("more");
   }
 
@@ -1176,7 +1199,7 @@ export function ChartApp() {
                   onCheck={() => void checkNow()}
                   checking={checking}
                 />
-                <AlertList alerts={alerts} onDelete={(id) => void deleteAlert(id)} onCreate={() => { setTab("chart"); setSheet("more"); }} />
+                <AlertList alerts={alerts} onDelete={(id) => void deleteAlert(id)} onCreate={() => { setTab("chart"); openMore(); }} />
               </>
             ) : null}
             {deskView === "indicators" ? (
@@ -1321,7 +1344,8 @@ export function ChartApp() {
             onTool={drawings.setTool}
             onMagnet={drawings.setMagnet}
             onUndo={() => void drawings.undo()}
-            onDelete={() => void drawings.removeSelected()}
+            onDelete={() => { void drawings.removeSelected(); setToast("Drawing deleted · Tap Undo to restore"); }}
+            onDone={() => drawings.setSelectedId(null)}
             onClear={() => void drawings.removeAll()}
             onColor={(color) => drawings.patchSelected({ color })}
             onWidth={(lineWidth) => drawings.patchSelected({ lineWidth })}
@@ -1402,14 +1426,30 @@ export function ChartApp() {
             price={quote ? formatPrice(symbol, quote.price) : last ? formatPrice(symbol, last.close) : "—"}
             change={changeText}
             tone={change == null ? "flat" : change >= 0 ? "up" : "down"}
+            loading={switching || loadingHistory}
+            scrolledBack={scrolledBack}
+            activeTool={drawings.tool}
             legend={legend}
-            customLegend={customLegend}
+            legendItems={[
+              ...(showVolume ? [{ id: "vol", label: "Vol" }] : []),
+              ...(indicators.sma ? [{ id: "sma", label: `SMA ${indicators.smaLength}`, onRemove: () => toggleIndicator("sma", false) }] : []),
+              ...(indicators.ema ? [{ id: "ema", label: `EMA ${indicators.emaLength}`, onRemove: () => toggleIndicator("ema", false) }] : []),
+              ...(indicators.rsi ? [{ id: "rsi", label: `RSI ${indicators.rsiLength}`, onRemove: () => toggleIndicator("rsi", false) }] : []),
+              ...(indicators.body.enabled ? [{ id: "body", label: "Body %", onRemove: () => toggleIndicator("body", false) }] : []),
+            ]}
+            customLegend={customIndicators.filter((item) => item.enabled).map((item) => ({
+              id: String(item.id),
+              name: item.name,
+              ...(customErrors[String(item.id)] ? { error: customErrors[String(item.id)] } : {}),
+              onRemove: () => void patchCustom(item, { enabled: false }),
+            }))}
             ohlc={ohlc}
             canUndo={drawings.canUndo}
             placing={placeArmed}
             onUndo={() => void drawings.undo()}
-            onLatest={() => setResetN((n) => n + 1)}
+            onLatest={() => { setScrolledBack(false); setResetN((n) => n + 1); }}
             onCancelPlace={cancelPlace}
+            onCancelTool={() => drawings.setTool("cursor")}
           />
         </div>
         <DesktopBottomBar
@@ -1445,12 +1485,17 @@ export function ChartApp() {
         <ChartBar
           symbol={symbol}
           interval={interval}
+          symbolOrder={watchlistSymbols.length ? watchlistSymbols : [...SYMBOLS]}
+          timeframeOrder={orderTimeframes(["1m", "3m", "5m", "15m", "30m", "45m", "1h", "2h", "3h", "4h", "1D", "1W", "1M", ...favourites, interval])}
           drawOpen={drawOpen}
           hasAlert={alerts.some((alert) => alert.symbol === symbol && alert.enabled)}
           onSymbol={() => setSheet("symbol")}
           onTimeframe={() => setSheet("timeframe")}
+          onSymbolChange={setSymbol}
+          onTimeframeChange={setInterval}
           onDraw={toggleDraw}
           onIndicators={() => setSheet("indicators")}
+          onAlert={openMore}
           onMore={openMore}
         />
         {customPanelOpen ? <CustomIndicatorsPanel {...customListProps} onClose={() => setCustomPanelOpen(false)} /> : null}
@@ -1494,6 +1539,8 @@ export function ChartApp() {
           <SymbolSheet
             symbols={SYMBOLS}
             active={symbol}
+            quotes={liveQuotes}
+            recent={recentSymbols}
             onSelect={(next) => {
               setSymbol(next);
               setSheet(null);
@@ -1609,7 +1656,7 @@ export function ChartApp() {
           onCheck={() => void checkNow()}
           checking={checking}
         />
-        <AlertList alerts={alerts} onDelete={(id) => void deleteAlert(id)} onCreate={() => { setTab("chart"); setSheet("more"); }} />
+        <AlertList alerts={alerts} onDelete={(id) => void deleteAlert(id)} onCreate={() => { setTab("chart"); openMore(); }} />
       </aside>
       {tab === "explore" ? (
         <div className="screen">

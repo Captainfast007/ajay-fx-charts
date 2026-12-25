@@ -1859,3 +1859,267 @@ body.chart-fs-lock { overflow: hidden; }
   .tab svg { width: 22px; height: 22px; }
   .tab.on { color: #f2f2f2; }
 }
+
+
+/* ===== Mobile UX Polish (mobile only: <= 767px) ===== */
+.dp-back, .dp-grab { display: none; }
+.m-loading-bar, .m-guide { display: none; }
+
+@media (max-width: 767px) {
+  /* Prevent iOS Safari auto-zoom on form controls */
+  input, select, textarea { font-size: 16px !important; }
+  .m-len { font-size: 16px !important; }
+
+  /* Subtle TradingView-style 2px top loading bar */
+  .m-loading-bar {
+    display: block;
+    position: absolute;
+    z-index: 10;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent 0%, #2962ff 50%, transparent 100%);
+    background-size: 200% 100%;
+    animation: m-load-slide 1.1s linear infinite;
+  }
+  @keyframes m-load-slide {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+
+  /* Interactive active indicator legend chips */
+  .m-legend-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-width: 100%;
+    pointer-events: auto;
+  }
+  .m-legend-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: rgba(20, 20, 20, 0.85);
+    border: 1px solid #2a2a2a;
+    color: #dbdbdb;
+    font-size: 11px;
+  }
+  .m-legend-x {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #2c2c2c;
+    color: #dbdbdb;
+    font-size: 12px;
+    line-height: 1;
+  }
+
+  /* Non-intrusive drawing step guidance pill */
+  .m-guide {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    position: absolute;
+    z-index: 7;
+    left: 50%;
+    bottom: 14px;
+    max-width: calc(100% - 24px);
+    transform: translateX(-50%);
+    padding: 8px 10px 8px 14px;
+    border-radius: 999px;
+    background: rgba(20, 20, 20, 0.96);
+    border: 1px solid #2962ff;
+    color: #f2f2f2;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
+  }
+  .m-guide-cancel {
+    border: 0;
+    border-radius: 999px;
+    padding: 4px 10px;
+    background: #2a2a2a;
+    color: #f2f2f2;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  /* Bottom sheet drag zone & search clear button */
+  .m-sheet-drag, .dp-drag-zone { touch-action: none; cursor: grab; }
+  .m-sheet { transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+  .m-search-clear {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: #2a2a2a;
+    color: #dbdbdb;
+    font-size: 16px;
+    line-height: 1;
+  }
+
+  /* Quick Symbol Switcher categories & recent chips */
+  .m-cat-pills {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .m-cat-pills::-webkit-scrollbar { display: none; }
+  .m-cat-pill {
+    flex: none;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid #2e2e2e;
+    border-radius: 999px;
+    background: #1a1a1a;
+    color: #9e9e9e;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .m-cat-pill.on {
+    border-color: #f2f2f2;
+    background: #f2f2f2;
+    color: #000000;
+    font-weight: 600;
+  }
+  .m-recent-sec { display: flex; flex-direction: column; gap: 8px; }
+  .m-recent-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .m-recent-chip {
+    height: 30px;
+    padding: 0 11px;
+    border: 1px solid #303030;
+    border-radius: 6px;
+    background: #1a1a1a;
+    color: #dbdbdb;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .m-symbols .wl-num { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin-left: auto; }
+  .m-recent-chip.on {
+    border-color: #2962ff;
+    background: rgba(41, 98, 255, 0.16);
+    color: #f2f2f2;
+  }
+
+  /* Drawings picker backdrop, drag handle & empty favorites hint */
+  .dp-back {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 88;
+    background: rgba(0, 0, 0, 0.62);
+  }
+  .dp {
+    z-index: 89;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .dp-grab {
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 8px auto 0;
+    border-radius: 2px;
+    background: #3a3a3a;
+  }
+  .dp-empty {
+    grid-column: 1 / -1;
+    margin: 18px 0;
+    text-align: center;
+    color: #808080;
+    font-size: 13px;
+  }
+
+  /* Mobile selected-drawing floating action bar: generous touch targets & neutral OLED styling */
+  .draw-dock { bottom: 64px; z-index: 8; }
+  .draw-style, .draw-tools {
+    background: rgba(20, 20, 20, 0.96);
+    border: 1px solid #2e2e2e;
+    border-radius: 12px;
+    padding: 4px;
+    gap: 2px;
+  }
+  .draw-btn {
+    min-width: 40px;
+    min-height: 40px;
+    border-radius: 8px;
+  }
+  .draw-done {
+    background: #2962ff;
+    color: #ffffff;
+    font-weight: 700;
+  }
+
+  /* Non-blocking toast */
+  .m-toast {
+    bottom: 66px;
+    background: #1c1c1c;
+    border: 1px solid #333333;
+    color: #f2f2f2;
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+  }
+}
+
+
+/* Vertical slide on the mobile symbol and timeframe pills. */
+@media (max-width: 767px) {
+  .m-pill-sym { position: relative; }
+  .m-sym, .m-tf { touch-action: none; user-select: none; -webkit-user-select: none; }
+  .m-sym-code, .m-tf > span { display: inline-block; }
+  .m-slide-up { animation: m-slide-up 0.2s ease-out; }
+  .m-slide-down { animation: m-slide-down 0.2s ease-out; }
+  @keyframes m-slide-up {
+    from { transform: translateY(10px); opacity: 0.35; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  @keyframes m-slide-down {
+    from { transform: translateY(-10px); opacity: 0.35; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  .m-reel {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    z-index: 12;
+    min-width: 92px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 10px;
+    border-radius: 12px;
+    background: rgba(20, 20, 20, 0.96);
+    border: 1px solid #2e2e2e;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+    pointer-events: none;
+  }
+  .m-reel-symbol { left: 8px; }
+  .m-reel-timeframe { left: auto; right: 4px; }
+  .m-reel-side {
+    color: #7a7a7a;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+  .m-reel-active {
+    color: #f2f2f2;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 20px;
+    font-variant-numeric: tabular-nums;
+  }
+}

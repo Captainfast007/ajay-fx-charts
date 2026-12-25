@@ -40,7 +40,7 @@ export function pickChartTarget(input: {
 }
 
 export function pointerSlop(pointerType: string): number {
-  return pointerType === "touch" ? 16 : 8;
+  return pointerType === "touch" ? 22 : 8;
 }
 
 /** Price flags are taller than the 1px line they mark. */
