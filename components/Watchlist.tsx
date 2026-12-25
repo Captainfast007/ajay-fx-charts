@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { CATEGORIES, SYMBOLS, formatPair, formatPrice, getInstrument } from "@/lib/pairs";
 import { changePercent, formatPercent } from "@/lib/format";
+import { badgeStyle, instrumentDescription } from "@/components/mobile/shared";
 import type { Quote } from "@/lib/types";
 import type { Watchlist as WatchlistRecord } from "@/lib/watchlists";
 
@@ -46,15 +47,17 @@ export function Watchlist({
   const [editing, setEditing] = useState(false);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
+  const [catFilter, setCatFilter] = useState<string>("all");
   const menuRef = useRef<HTMLDivElement>(null);
   const pillsRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const bySymbol = new Map(quotes.map((quote) => [quote.symbol, quote]));
   const used = new Set(list?.symbols ?? []);
-  const groups = CATEGORIES.map((category) => ({
+  const allGroups = CATEGORIES.map((category) => ({
     ...category,
     symbols: (list?.symbols ?? []).filter((symbol) => getInstrument(symbol)?.category === category.id),
   })).filter((group) => group.symbols.length);
+  const groups = catFilter === "all" ? allGroups : allGroups.filter((group) => group.id === catFilter);
   const canDelete = lists.length > 1;
   const needle = query.replace(/[\s/]/g, "").toLowerCase();
   const results = SYMBOLS.filter((symbol) =>
@@ -289,7 +292,7 @@ export function Watchlist({
 function Badge({ symbol }: { symbol: string }) {
   const length = getInstrument(symbol)?.category === "forex" ? 2 : 1;
   return (
-    <span className="wl-badge" aria-hidden="true">
+    <span className="wl-badge" style={badgeStyle(symbol)} aria-hidden="true">
       {symbol.slice(0, length)}
     </span>
   );
@@ -299,7 +302,7 @@ function SymbolName({ symbol }: { symbol: string }) {
   return (
     <span className="wl-name">
       <b>{formatPair(symbol)}</b>
-      <small>{getInstrument(symbol)?.name}</small>
+      <small>{instrumentDescription(symbol)}</small>
     </span>
   );
 }

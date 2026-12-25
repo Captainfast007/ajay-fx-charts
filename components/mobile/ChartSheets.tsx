@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { TimeframeBar } from "@/components/TimeframeBar";
-import { monogram } from "@/components/mobile/shared";
-import { formatPair, getInstrument } from "@/lib/pairs";
+import { badgeStyle, instrumentDescription, monogram, SearchGlyph } from "@/components/mobile/shared";
+import { formatInterval, parseInterval } from "@/lib/intervals";
+import { formatPair } from "@/lib/pairs";
 import type { Direction, IndicatorPrefs, RepeatMode } from "@/lib/types";
 import { CustomIndicatorList } from "@/components/indicators/CustomIndicatorList";
 import type { CustomIndicatorListProps } from "@/components/indicators/CustomIndicatorList";
@@ -52,22 +52,32 @@ export function SymbolSheet({
   const [query, setQuery] = useState("");
   const needle = query.replace(/[\s/]/g, "").toLowerCase();
   const results = symbols.filter((symbol) =>
-    `${symbol}${getInstrument(symbol)?.name ?? ""}`.replace(/[\s/]/g, "").toLowerCase().includes(needle),
+    `${symbol}${instrumentDescription(symbol)}`.replace(/[\s/]/g, "").toLowerCase().includes(needle),
   );
   return (
-    <Sheet title="Symbol" onClose={onClose}>
-      <input className="m-input" type="search" aria-label="Search symbols" placeholder="Search symbol" value={query} onChange={(event) => setQuery(event.target.value)} />
+    <Sheet title="Symbol search" onClose={onClose}>
+      <div className="m-search-wrap">
+        <SearchGlyph size={16} />
+        <input
+          className="m-search-input"
+          type="search"
+          aria-label="Search symbols"
+          placeholder="Search symbol or pair"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </div>
       <div className="m-list m-symbols">
         {results.length === 0 ? <p className="watch-empty">No matching symbols.</p> : null}
         {results.map((symbol) => (
           <div key={symbol} className={symbol === active ? "wl-row on" : "wl-row"}>
             <button type="button" className="wl-main" onClick={() => onSelect(symbol)}>
-              <span className="wl-badge" aria-hidden="true">
+              <span className="wl-badge" style={badgeStyle(symbol)} aria-hidden="true">
                 {monogram(symbol)}
               </span>
               <span className="wl-name">
                 <b>{formatPair(symbol)}</b>
-                <small>{getInstrument(symbol)?.name}</small>
+                <small>{instrumentDescription(symbol)}</small>
               </span>
             </button>
           </div>
@@ -76,6 +86,14 @@ export function SymbolSheet({
     </Sheet>
   );
 }
+
+const TV_INTERVAL_GROUPS = [
+  { label: "Minutes", items: ["1m", "3m", "5m", "15m", "30m", "45m"] },
+  { label: "Hours", items: ["1h", "2h", "3h", "4h"] },
+  { label: "Days", items: ["1D", "1W", "1M"] },
+] as const;
+
+const KNOWN_INTERVALS = new Set<string>(TV_INTERVAL_GROUPS.flatMap((g) => [...g.items]));
 
 export function TimeframeSheet({
   favourites,
@@ -90,10 +108,98 @@ export function TimeframeSheet({
   onChange: (favourites: string[]) => void;
   onClose: () => void;
 }) {
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState("");
+  const needle = draft.trim().toLowerCase();
+  const customItems = favourites.filter((item) => !KNOWN_INTERVALS.has(item));
+
+  function submitCustom() {
+    const parsed = parseInterval(draft);
+    if (!parsed) {
+      setError("Use e.g. 3m, 45m, 2h, 2D, 1W");
+      return;
+    }
+    const label = formatInterval(parsed);
+    if (!favourites.includes(label)) onChange([...favourites, label]);
+    onSelect(label);
+    setDraft("");
+    setError("");
+  }
+
   return (
-    <Sheet title="Timeframe" onClose={onClose}>
-      <TimeframeBar favourites={favourites} active={active} onSelect={onSelect} onChange={onChange} />
-      <p className="m-note">Type a custom timeframe such as 3m, 45m, 2h or 2D. Press and hold a custom one to remove it.</p>
+    <Sheet title="Chart interval" onClose={onClose}>
+      <form
+        className="m-search-wrap"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (draft.trim()) submitCustom();
+        }}
+      >
+        <SearchGlyph size={16} />
+        <input
+          className="m-search-input"
+          aria-label="Search or add interval"
+          placeholder="Search or add: 5m, 2h, 1D"
+          value={draft}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            if (error) setError("");
+          }}
+        />
+        {draft.trim() ? (
+          <button type="submit" className="m-tf-add">
+            Add
+          </button>
+        ) : null}
+      </form>
+      {error ? <p className="m-error">{error}</p> : null}
+
+      <div className="m-tf-sections">
+        {TV_INTERVAL_GROUPS.map((group) => {
+          const items = needle ? group.items.filter((item) => item.toLowerCase().includes(needle)) : group.items;
+          if (items.length === 0) return null;
+          return (
+            <div key={group.label} className="m-tf-group">
+              <div className="m-sec-label">{group.label}</div>
+              <div className="m-tf-grid">
+                {items.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className={item === active ? "m-tf-cell on" : "m-tf-cell"}
+                    aria-pressed={item === active}
+                    onClick={() => onSelect(item)}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+        {customItems.length > 0 ? (
+          <div className="m-tf-group">
+            <div className="m-sec-label">Custom</div>
+            <div className="m-tf-grid">
+              {customItems.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  className={item === active ? "m-tf-cell on" : "m-tf-cell"}
+                  aria-pressed={item === active}
+                  onClick={() => onSelect(item)}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    onChange(favourites.filter((f) => f !== item));
+                  }}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
     </Sheet>
   );
 }
@@ -116,28 +222,63 @@ export function IndicatorsSheet({
   /** Custom indicators section (M4B). Omitted = built-ins only. */
   custom?: CustomIndicatorListProps;
 }) {
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
   const rows = [
-    { key: "sma" as const, label: "SMA", on: indicators.sma, length: indicators.smaLength },
-    { key: "ema" as const, label: "EMA", on: indicators.ema, length: indicators.emaLength },
-    { key: "rsi" as const, label: "RSI", on: indicators.rsi, length: indicators.rsiLength },
-  ];
+    { key: "sma" as const, label: "Moving Average Simple", short: "SMA", on: indicators.sma, length: indicators.smaLength },
+    { key: "ema" as const, label: "Moving Average Exponential", short: "EMA", on: indicators.ema, length: indicators.emaLength },
+    { key: "rsi" as const, label: "Relative Strength Index", short: "RSI", on: indicators.rsi, length: indicators.rsiLength },
+  ].filter((row) => !needle || row.label.toLowerCase().includes(needle) || row.short.toLowerCase().includes(needle));
+  const showBody = !needle || "body highlighter candle %".includes(needle);
+
   return (
     <Sheet title="Indicators" onClose={onClose}>
-      <div className="m-list">
-        {rows.map((row) => (
-          <div key={row.key} className="m-row">
-            <Switch label={row.label} checked={row.on} onChange={(on) => onToggle(row.key, on)} />
-            <LengthInput label={`${row.label} length`} value={row.length} onCommit={(length) => onLength(row.key, length)} />
-          </div>
-        ))}
-        <div className="m-row">
-          <Switch label="Body highlighter" checked={indicators.body.enabled} onChange={(on) => onToggle("body", on)} />
-          <button type="button" className="m-chip" onClick={onBody}>
-            Ranges
-          </button>
-        </div>
+      <div className="m-search-wrap">
+        <SearchGlyph size={16} />
+        <input
+          className="m-search-input"
+          type="search"
+          aria-label="Search indicators"
+          placeholder="Search indicators"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
       </div>
-      {custom ? <CustomIndicatorList {...custom} /> : null}
+
+      {rows.length > 0 || showBody ? (
+        <>
+          <div className="m-sec-label">Built-in</div>
+          <div className="m-list">
+            {rows.map((row) => (
+              <div key={row.key} className="m-row">
+                <div className="m-ind-meta">
+                  <IndicatorLineGlyph />
+                  <Switch label={row.short} sub={row.label} checked={row.on} onChange={(on) => onToggle(row.key, on)} />
+                </div>
+                <LengthInput label={`${row.short} length`} value={row.length} onCommit={(length) => onLength(row.key, length)} />
+              </div>
+            ))}
+            {showBody ? (
+              <div className="m-row">
+                <div className="m-ind-meta">
+                  <CandleGlyph />
+                  <Switch label="Body highlighter" sub="Candle body % & ATR" checked={indicators.body.enabled} onChange={(on) => onToggle("body", on)} />
+                </div>
+                <button type="button" className="m-chip" onClick={onBody}>
+                  Ranges
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+
+      {custom ? (
+        <div className="m-custom-sec">
+          <div className="m-sec-label">Personal · Pine scripts</div>
+          <CustomIndicatorList {...custom} />
+        </div>
+      ) : null}
     </Sheet>
   );
 }
@@ -181,27 +322,27 @@ export function MoreSheet({
 }) {
   const [confirmClear, setConfirmClear] = useState(false);
   return (
-    <Sheet title="More" onClose={onClose}>
-      <h3 className="m-head">Add price alert · {symbolLabel}</h3>
+    <Sheet title={`${symbolLabel} · Options`} onClose={onClose}>
+      <div className="m-sec-label">Add price alert</div>
       <label className="m-field">
         Level
         <input className="m-input" value={price} inputMode="decimal" onChange={(event) => onPrice(event.target.value)} />
       </label>
       <div className="m-field">
-        Cross
+        Condition
         <Segments
           label="Cross direction"
           value={direction}
-          options={[["up", "Up"], ["down", "Down"], ["either", "Either"]]}
+          options={[["up", "Crossing Up"], ["down", "Crossing Down"], ["either", "Either"]]}
           onChange={(next) => onDirection(next as Direction)}
         />
       </div>
       <div className="m-field">
-        Fire
+        Trigger
         <Segments
           label="Repeat"
           value={repeatMode}
-          options={[["once", "Once"], ["every", "Every time"]]}
+          options={[["once", "Only once"], ["every", "Every time"]]}
           onChange={(next) => onRepeat(next as RepeatMode)}
         />
       </div>
@@ -211,16 +352,18 @@ export function MoreSheet({
           Place on chart
         </button>
         <button type="button" className="m-btn m-btn-solid" onClick={onCreate}>
-          Set alert
+          Create alert
         </button>
       </div>
 
+      <div className="m-sec-label">Chart tools</div>
       <div className="m-list">
         <div className="m-row">
-          <Switch label="Magnet (snap to OHLC)" checked={magnet} onChange={onMagnet} />
+          <Switch label="Magnet mode" sub="Snap drawings to OHLC" checked={magnet} onChange={onMagnet} />
         </div>
         <button type="button" className="m-row" onClick={onFullscreen}>
-          {fullscreen ? "Exit fullscreen" : "Fullscreen"}
+          <span>{fullscreen ? "Exit fullscreen" : "Fullscreen chart"}</span>
+          <span className="m-chev">›</span>
         </button>
         <button
           type="button"
@@ -234,7 +377,7 @@ export function MoreSheet({
             onClear();
           }}
         >
-          {confirmClear ? "Tap again to remove them all" : `Clear all drawings on ${symbolLabel}`}
+          {confirmClear ? "Tap again to remove all drawings" : `Remove all drawings on ${symbolLabel}`}
         </button>
       </div>
       <p className="m-note">{hint}</p>
@@ -242,10 +385,13 @@ export function MoreSheet({
   );
 }
 
-function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
+function Switch({ label, sub, checked, onChange }: { label: string; sub?: string; checked: boolean; onChange: (on: boolean) => void }) {
   return (
     <label className="m-switch-row">
-      <span>{label}</span>
+      <span className="m-switch-text">
+        <b>{label}</b>
+        {sub ? <small>{sub}</small> : null}
+      </span>
       <span className="m-switch">
         <input type="checkbox" role="switch" checked={checked} onChange={(event) => onChange(event.target.checked)} />
         <span />
@@ -292,5 +438,23 @@ function LengthInput({ label, value, onCommit }: { label: string; value: number;
       }}
       onBlur={() => setDraft(String(value))}
     />
+  );
+}
+
+function IndicatorLineGlyph() {
+  return (
+    <svg className="m-ind-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 16 8.5 10.5 12.5 14 20 6.5" />
+    </svg>
+  );
+}
+
+function CandleGlyph() {
+  return (
+    <svg className="m-ind-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M8 4v3m0 10v3M16 3v5m0 8v5" />
+      <rect x="6" y="7" width="4" height="10" rx="1" />
+      <rect x="14" y="8" width="4" height="8" rx="1" />
+    </svg>
   );
 }

@@ -84,11 +84,12 @@ export function PhoneNotify() {
   return (
     <section className="card" id="phone-notifications">
       <h2>Phone notifications</h2>
-      <p className="hint">
-        iPhone (iOS 16.4 or newer): tap Share, choose Add to Home Screen, open Ajay FX from that icon, then enable
-        notifications here. Push does not work in the Safari tab itself.
-      </p>
-      <p className="hint">Android Chrome can enable notifications directly. Installing the app is optional.</p>
+      <details className="phone-help">
+        <summary>iPhone &amp; Android setup guide</summary>
+        <p className="hint">
+          iPhone (iOS 16.4+): tap Share → Add to Home Screen, open Ajay FX from that icon, then enable notifications below. Android Chrome works directly.
+        </p>
+      </details>
       {ios && !standalone ? <p className="tiny">This iPhone is still in the browser. Install to the Home Screen first.</p> : null}
       {!state?.configured ? (
         <p className="tiny">Server keys are not set yet. Add VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT.</p>
