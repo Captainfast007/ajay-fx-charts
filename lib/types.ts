@@ -72,6 +72,8 @@ export type JeremyZonePrefs = {
   compareBase: boolean;
   /** Leg-out range must be >= this multiple of the average base-candle range. */
   baseMult: number;
+  /** Cap on how many base candles, counting back from the leg-out, enter that average. */
+  maxAvgBaseBars: number;
   highlightExplosive: boolean;
   require3R: boolean;
   departureR: number;
@@ -110,6 +112,7 @@ export const DEFAULT_JEREMY_ZONES: JeremyZonePrefs = {
   allowTwoCandle: false,
   compareBase: true,
   baseMult: 2,
+  maxAvgBaseBars: 4,
   highlightExplosive: true,
   require3R: true,
   departureR: 3,

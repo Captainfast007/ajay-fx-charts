@@ -130,6 +130,7 @@ function sanitizeZones(value: unknown): JeremyZonePrefs {
     allowTwoCandle: Boolean(raw.allowTwoCandle),
     compareBase: raw.compareBase !== false,
     baseMult: clampNum(raw.baseMult, 0.5, 10, fallback.baseMult),
+    maxAvgBaseBars: clampInt(raw.maxAvgBaseBars, 1, 12, fallback.maxAvgBaseBars),
     highlightExplosive: raw.highlightExplosive !== false,
     require3R: raw.require3R !== false,
     departureR: clampNum(raw.departureR, 0.5, 10, fallback.departureR),

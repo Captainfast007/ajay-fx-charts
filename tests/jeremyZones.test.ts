@@ -141,6 +141,65 @@ describe("Jeremy Seydler supply and demand zones", () => {
     expect(result.drawn.filter((zone) => zone.dem)).toHaveLength(2);
   });
 
+  it("averages every base candle when the base has 4 or fewer bars", () => {
+    // Ranges 0.02, 0.04, 0.06 → average 0.04. A 0.079 leg-out fails 2.0×; 0.081 passes.
+    const bases = [
+      bar(1, 1.0, 1.085, 0.995, 1.08),
+      bar(2, 1.08, 1.09, 1.07, 1.082),
+      bar(3, 1.082, 1.102, 1.062, 1.084),
+      bar(4, 1.084, 1.114, 1.054, 1.086),
+    ];
+    const fail = detectJeremyZones(
+      [...bases, bar(5, 1.086, 1.165, 1.086, 1.163)],
+      prefs({ compareBase: true, baseMult: 2, maxAvgBaseBars: 4 }),
+    );
+    expect(fail.zones).toHaveLength(0);
+
+    const pass = detectJeremyZones(
+      [...bases, bar(5, 1.086, 1.167, 1.086, 1.165)],
+      prefs({ compareBase: true, baseMult: 2, maxAvgBaseBars: 4 }),
+    );
+    expect(pass.zones).toHaveLength(1);
+    expect(pass.zones[0].dist).toBeCloseTo(1.054);
+  });
+
+  it("averages only the last 4 base candles when the base is longer than 4", () => {
+    const legIn = bar(1, 1.0, 1.085, 0.995, 1.08);
+    const wideOld = [
+      bar(2, 1.08, 1.14, 1.02, 1.082),
+      bar(3, 1.082, 1.142, 1.022, 1.084),
+    ];
+    const tightRecent = [
+      bar(4, 1.084, 1.094, 1.074, 1.086),
+      bar(5, 1.086, 1.096, 1.076, 1.088),
+      bar(6, 1.088, 1.098, 1.078, 1.09),
+      bar(7, 1.09, 1.1, 1.08, 1.092),
+    ];
+    // Last-4 average is 0.020, so 2.0× needs 0.040. All-6 average is ~0.053, which would need ~0.107.
+    const legOut = bar(8, 1.092, 1.142, 1.092, 1.14);
+    const capped = detectJeremyZones([legIn, ...wideOld, ...tightRecent, legOut], prefs({ maxAvgBaseBars: 4 }));
+    expect(capped.zones).toHaveLength(1);
+    expect(capped.zones[0].dist).toBeCloseTo(1.02);
+
+    const uncapped = detectJeremyZones([legIn, ...wideOld, ...tightRecent, legOut], prefs({ maxAvgBaseBars: 6 }));
+    expect(uncapped.zones).toHaveLength(0);
+
+    const tightOld = [
+      bar(2, 1.08, 1.09, 1.07, 1.082),
+      bar(3, 1.082, 1.092, 1.072, 1.084),
+    ];
+    const wideRecent = [
+      bar(4, 1.084, 1.124, 1.044, 1.086),
+      bar(5, 1.086, 1.126, 1.046, 1.088),
+      bar(6, 1.088, 1.128, 1.048, 1.09),
+      bar(7, 1.09, 1.13, 1.05, 1.092),
+    ];
+    // Last-4 average is 0.080, so 2.0× needs 0.160. All-6 average is 0.060, which would only need 0.120.
+    const midLeg = bar(8, 1.092, 1.222, 1.092, 1.22);
+    expect(detectJeremyZones([legIn, ...tightOld, ...wideRecent, midLeg], prefs({ maxAvgBaseBars: 4 })).zones).toHaveLength(0);
+    expect(detectJeremyZones([legIn, ...tightOld, ...wideRecent, midLeg], prefs({ maxAvgBaseBars: 6 })).zones).toHaveLength(1);
+  });
+
   it("does not paint white when explosive highlighting is off", () => {
     const result = detectJeremyZones(rbr(), prefs({ highlightExplosive: false }));
     expect(result.barColors.every((color) => color == null)).toBe(true);

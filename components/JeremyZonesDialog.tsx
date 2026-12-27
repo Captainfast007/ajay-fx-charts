@@ -45,6 +45,13 @@ export function JeremyZonesDialog({ prefs, onChange, onClose }: Props) {
           <NumberField label="Max base candles" value={prefs.maxBase} min={1} max={8} onChange={(maxBase) => patch({ maxBase })} />
           <NumberField label="Leg-out body %" value={prefs.legBodyMin} min={50} max={95} onChange={(legBodyMin) => patch({ legBodyMin })} />
           <NumberField label="Base range multiple" value={prefs.baseMult} min={0.5} max={10} step={0.1} onChange={(baseMult) => patch({ baseMult })} />
+          <NumberField
+            label="Max base candles in leg-out avg"
+            value={prefs.maxAvgBaseBars}
+            min={1}
+            max={12}
+            onChange={(maxAvgBaseBars) => patch({ maxAvgBaseBars })}
+          />
           <NumberField label="Departure R" value={prefs.departureR} min={0.5} max={10} step={0.1} onChange={(departureR) => patch({ departureR })} />
           <NumberField label="Demand zones" value={prefs.nDemand} min={0} max={50} onChange={(nDemand) => patch({ nDemand })} />
           <NumberField label="Supply zones" value={prefs.nSupply} min={0} max={50} onChange={(nSupply) => patch({ nSupply })} />

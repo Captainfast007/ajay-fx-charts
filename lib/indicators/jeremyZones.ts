@@ -57,6 +57,7 @@ function clampPrefs(prefs: JeremyZonePrefs): JeremyZonePrefs {
     baseBodyMax: clampNum(prefs.baseBodyMax, 1, 80, 40),
     legBodyMin: clampNum(prefs.legBodyMin, 50, 95, 70),
     baseMult: clampNum(prefs.baseMult, 0.5, 10, 2),
+    maxAvgBaseBars: Math.max(1, Math.min(12, Math.trunc(prefs.maxAvgBaseBars) || 4)),
     departureR: clampNum(prefs.departureR, 0.5, 10, 3),
     nDemand: Math.max(0, Math.min(50, Math.trunc(prefs.nDemand) || 0)),
     nSupply: Math.max(0, Math.min(50, Math.trunc(prefs.nSupply) || 0)),
@@ -247,9 +248,12 @@ export function detectJeremyZones(candles: Candle[], rawPrefs: JeremyZonePrefs =
     if (nb < prefs.minBase || nb > prefs.maxBase || i - li < 0) continue;
 
     const firstLeg = i - Loff;
+    // Average only the base candles nearest the leg-out. Detection and zone
+    // bounds still use every base candle in the 1..maxBase run.
+    const avgCount = Math.min(nb, prefs.maxAvgBaseBars);
     let avgBase = 0;
-    for (let k = 0; k < nb; k++) avgBase += rangeOf(candles[i - (lo + k)]);
-    avgBase /= nb;
+    for (let k = 0; k < avgCount; k++) avgBase += rangeOf(candles[i - (lo + k)]);
+    avgBase /= avgCount;
     let lHi = candles[i].high;
     let lLo = candles[i].low;
     if (Loff === 1) {
