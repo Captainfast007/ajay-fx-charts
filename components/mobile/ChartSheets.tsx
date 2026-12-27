@@ -305,13 +305,14 @@ export function TimeframeSheet({
   );
 }
 
-export type IndicatorKey = "sma" | "ema" | "rsi" | "body";
+export type IndicatorKey = "sma" | "ema" | "rsi" | "body" | "zones";
 
 export function IndicatorsSheet({
   indicators,
   onToggle,
   onLength,
   onBody,
+  onZones,
   onClose,
   custom,
 }: {
@@ -319,6 +320,7 @@ export function IndicatorsSheet({
   onToggle: (key: IndicatorKey, on: boolean) => void;
   onLength: (key: "sma" | "ema" | "rsi", length: number) => void;
   onBody: () => void;
+  onZones: () => void;
   onClose: () => void;
   /** Custom indicators section (M4B). Omitted = built-ins only. */
   custom?: CustomIndicatorListProps;
@@ -331,6 +333,7 @@ export function IndicatorsSheet({
     { key: "rsi" as const, label: "Relative Strength Index", short: "RSI", on: indicators.rsi, length: indicators.rsiLength },
   ].filter((row) => !needle || row.label.toLowerCase().includes(needle) || row.short.toLowerCase().includes(needle));
   const showBody = !needle || "body highlighter candle %".includes(needle);
+  const showZones = !needle || "jeremy seydler supply demand zones s/d".includes(needle);
 
   return (
     <Sheet title="Indicators" onClose={onClose}>
@@ -351,7 +354,7 @@ export function IndicatorsSheet({
         ) : null}
       </div>
 
-      {rows.length > 0 || showBody ? (
+      {rows.length > 0 || showBody || showZones ? (
         <>
           <div className="m-sec-label">Built-in</div>
           <div className="m-list">
@@ -372,6 +375,22 @@ export function IndicatorsSheet({
                 </div>
                 <button type="button" className="m-chip" onClick={onBody}>
                   Ranges
+                </button>
+              </div>
+            ) : null}
+            {showZones ? (
+              <div className="m-row">
+                <div className="m-ind-meta">
+                  <CandleGlyph />
+                  <Switch
+                    label="Jeremy S/D"
+                    sub="Supply & demand zones"
+                    checked={indicators.zones.enabled}
+                    onChange={(on) => onToggle("zones", on)}
+                  />
+                </div>
+                <button type="button" className="m-chip" onClick={onZones}>
+                  Rules
                 </button>
               </div>
             ) : null}

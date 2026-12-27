@@ -35,6 +35,8 @@ import type { DrawingTool } from "@/components/drawings/DrawingToolbar";
 import { hitTestDrawings, magnetPrice, nearestAlertLine } from "@/lib/drawings/geometry";
 import type { Drawing, DrawingKind, DrawingPoint } from "@/lib/drawings/model";
 import { bodyBarColor } from "@/lib/bodyHighlighter";
+import { detectJeremyZones, jeremyBarColorMap } from "@/lib/indicators/jeremyZones";
+import { CustomZonesPrimitive } from "@/lib/indicators/customZonesPrimitive";
 import { formatIst, formatIstTick } from "@/lib/format";
 import type { LinePoint } from "@/lib/indicators";
 import { activeIndicators, mergeBarColors, type RenderItem } from "@/lib/indicators/customMapping";
@@ -42,7 +44,7 @@ import { createCustomState, syncCustom, type CustomState } from "@/lib/indicator
 import type { CustomIndicator } from "@/lib/indicators/types";
 import { useCustomIndicators } from "@/lib/indicators/useCustomIndicators";
 import { formatPrice, priceDigits, priceMinMove } from "@/lib/pairs";
-import type { Alert, BodyHighlighterPrefs, Candle } from "@/lib/types";
+import type { Alert, BodyHighlighterPrefs, Candle, JeremyZonePrefs } from "@/lib/types";
 import { applyTickToCandle, type LiveTick } from "@/lib/live/twelveDataWs";
 
 type Props = {
@@ -51,6 +53,7 @@ type Props = {
   ema: LinePoint[];
   rsi: LinePoint[] | null;
   bodyHighlight: BodyHighlighterPrefs;
+  jeremyZones: JeremyZonePrefs;
   alerts: Alert[];
   symbol: string;
   resetKey: string;
@@ -100,6 +103,7 @@ type ChartApi = {
   lines: Map<number, IPriceLine>;
   primitive: DrawingPrimitive;
   custom: CustomState;
+  zones: CustomZonesPrimitive;
 };
 
 export function PriceChart(props: Props) {
@@ -127,6 +131,14 @@ export function PriceChart(props: Props) {
     return out;
   }, [customRuns.results, props.customIndicators, props.previewIndicator]);
   const customBarColors = useMemo(() => mergeBarColors(customItems), [customItems]);
+  const jeremy = useMemo(
+    () => (props.jeremyZones.enabled ? detectJeremyZones(props.candles, props.jeremyZones) : null),
+    [props.candles, props.jeremyZones],
+  );
+  const jeremyBarColors = useMemo(
+    () => (jeremy && props.jeremyZones.highlightExplosive ? jeremyBarColorMap(props.candles, jeremy.barColors) : null),
+    [jeremy, props.candles, props.jeremyZones.highlightExplosive],
+  );
   const errorSigRef = useRef("{}");
 
   function dismissMove(save: boolean) {
@@ -203,7 +215,9 @@ export function PriceChart(props: Props) {
     }
     const primitive = new DrawingPrimitive();
     candles.attachPrimitive(primitive);
-    const api: ChartApi = { chart, candles, volume, sma, ema, rsi, lines: new Map(), primitive, custom: createCustomState() };
+    const zones = new CustomZonesPrimitive();
+    candles.attachPrimitive(zones);
+    const api: ChartApi = { chart, candles, volume, sma, ema, rsi, lines: new Map(), primitive, custom: createCustomState(), zones };
     apiRef.current = api;
     prevRef.current = null;
 
@@ -667,6 +681,13 @@ export function PriceChart(props: Props) {
     liveBarRef.current = { key, candle: result.candle };
     paintLive(api, result.candle, props);
     propsRef.current.onLiveCandle?.(result.candle);
+    if (props.jeremyZones.enabled) {
+      const liveCandles = props.candles.map((item, index, all) =>
+        index === all.length - 1 && item.time === result.candle.time ? result.candle : item,
+      );
+      const next = detectJeremyZones(liveCandles, props.jeremyZones);
+      api.zones.setLayers(next.overlay ? [next.overlay] : []);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.liveTick]);
 
@@ -677,7 +698,7 @@ export function PriceChart(props: Props) {
     const logical = api.chart.timeScale().getVisibleLogicalRange();
     const prev = prevRef.current;
     api.candles.applyOptions({
-      borderVisible: bodyHighlight.enabled || customBarColors != null,
+      borderVisible: bodyHighlight.enabled || customBarColors != null || jeremyBarColors != null,
       borderUpColor: "#089981",
       borderDownColor: "#f23645",
     });
@@ -691,11 +712,14 @@ export function PriceChart(props: Props) {
       };
       const custom = customBarColors?.get(candle.time);
       if (custom) return { ...bar, color: custom, wickColor: custom, borderColor: custom };
+      const explosive = jeremyBarColors?.get(candle.time);
+      if (explosive) return { ...bar, color: explosive, wickColor: explosive, borderColor: explosive };
       if (!bodyHighlight.enabled) return bar;
       const color = bodyBarColor(candle, bodyHighlight.ranges);
       if (!color) return bar;
       return { ...bar, color, wickColor: color, borderColor: color };
     }));
+    api.zones.setLayers(jeremy?.overlay ? [jeremy.overlay] : []);
     const hasVolume = candles.some((candle) => candle.volume != null && candle.volume > 0);
     api.volume.applyOptions({ visible: hasVolume });
     api.volume.setData(
@@ -746,7 +770,7 @@ export function PriceChart(props: Props) {
       liveBarRef.current = null;
     }
     api.primitive.redraw();
-  }, [props.candles, props.sma, props.ema, props.rsi, props.alerts, props.resetKey, props.symbol, props.bodyHighlight, customBarColors]);
+  }, [props.candles, props.sma, props.ema, props.rsi, props.alerts, props.resetKey, props.symbol, props.bodyHighlight, customBarColors, jeremy, jeremyBarColors]);
 
   useEffect(() => {
     const api = apiRef.current;
@@ -904,6 +928,13 @@ function paintLive(api: ChartApi, candle: Candle, props: Props) {
   if (props.bodyHighlight.enabled) {
     const color = bodyBarColor(candle, props.bodyHighlight.ranges);
     if (color) Object.assign(bar, { color, wickColor: color, borderColor: color });
+  }
+  if (props.jeremyZones.enabled && props.jeremyZones.highlightExplosive) {
+    const hit = detectJeremyZones(
+      props.candles.map((item, index, all) => (index === all.length - 1 && item.time === candle.time ? candle : item)),
+      props.jeremyZones,
+    ).barColors.at(-1);
+    if (hit) Object.assign(bar, { color: hit, wickColor: hit, borderColor: hit });
   }
   try {
     api.candles.update(bar);

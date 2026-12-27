@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertList } from "@/components/AlertList";
 import { AlertPanel } from "@/components/AlertPanel";
 import { BodyHighlighterDialog } from "@/components/BodyHighlighterDialog";
+import { JeremyZonesDialog } from "@/components/JeremyZonesDialog";
 import { DrawingToolbar } from "@/components/drawings/DrawingToolbar";
 import { ExplorePanel } from "@/components/ExplorePanel";
 import { DesktopBottomBar } from "@/components/desktop/DesktopBottomBar";
@@ -99,6 +100,7 @@ export function ChartApp() {
   const [favourites, setFavourites] = useState<string[]>(DEFAULT_FAVOURITES);
   const [indicators, setIndicators] = useState<IndicatorPrefs>(DEFAULT_INDICATORS);
   const [bodyOpen, setBodyOpen] = useState(false);
+  const [zonesOpen, setZonesOpen] = useState(false);
   // Desktop (>= 768px) view overlay; separate from the mobile `tab`.
   const [deskView, setDeskView] = useState<DesktopView>("chart");
   const [webhookUrl, setWebhookUrl] = useState("");
@@ -224,7 +226,12 @@ export function ChartApp() {
       setSymbol(fromNotification || settings.lastSymbol || "EURUSD");
       setInterval(settings.lastInterval || "1h");
       setFavourites(settings.favourites?.length ? settings.favourites : DEFAULT_FAVOURITES);
-      setIndicators(settings.indicators || DEFAULT_INDICATORS);
+      setIndicators({
+        ...DEFAULT_INDICATORS,
+        ...(settings.indicators || {}),
+        body: settings.indicators?.body ?? DEFAULT_INDICATORS.body,
+        zones: { ...DEFAULT_INDICATORS.zones, ...(settings.indicators?.zones ?? {}) },
+      });
       setWebhookUrl(settings.webhookUrl || "");
       setReady(true);
       hydrated.current = true;
@@ -617,6 +624,7 @@ export function ChartApp() {
     ...(indicators.ema ? [`EMA ${indicators.emaLength}`] : []),
     ...(indicators.rsi ? [`RSI ${indicators.rsiLength}`] : []),
     ...(indicators.body.enabled ? ["Body %"] : []),
+    ...(indicators.zones.enabled ? ["S/D"] : []),
   ];
   const ohlc = crosshair
     ? {
@@ -655,6 +663,17 @@ export function ChartApp() {
             onToggleVisible: () => toggleIndicator("body", false),
             onSettings: () => setBodyOpen(true),
             onRemove: () => toggleIndicator("body", false),
+          },
+        ]
+      : []),
+    ...(indicators.zones.enabled
+      ? [
+          {
+            key: "zones",
+            label: "Jeremy S/D",
+            onToggleVisible: () => toggleIndicator("zones", false),
+            onSettings: () => setZonesOpen(true),
+            onRemove: () => toggleIndicator("zones", false),
           },
         ]
       : []),
@@ -753,6 +772,7 @@ export function ChartApp() {
 
   function toggleIndicator(key: IndicatorKey, on: boolean) {
     if (key === "body") setIndicators({ ...indicators, body: { ...indicators.body, enabled: on } });
+    else if (key === "zones") setIndicators({ ...indicators, zones: { ...indicators.zones, enabled: on } });
     else if (key === "sma") setIndicators({ ...indicators, sma: on });
     else if (key === "ema") setIndicators({ ...indicators, ema: on });
     else setIndicators({ ...indicators, rsi: on });
@@ -1067,7 +1087,7 @@ export function ChartApp() {
   // consumed in a fixed order (popover -> alert placement -> overlay) before the
   // pseudo-fullscreen handler sees it (that one skips defaultPrevented events).
   const shortcutRef = useRef({ blocked: false, placeArmed: false, deskView: "chart" as DesktopView, cancelPlace, toggleFullscreen });
-  shortcutRef.current = { blocked: Boolean(studio) || bodyOpen || customPanelOpen, placeArmed, deskView, cancelPlace, toggleFullscreen };
+  shortcutRef.current = { blocked: Boolean(studio) || bodyOpen || zonesOpen || customPanelOpen, placeArmed, deskView, cancelPlace, toggleFullscreen };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1234,6 +1254,19 @@ export function ChartApp() {
                       Set
                     </button>
                   </div>
+                  <div className="d-ind-row">
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={indicators.zones.enabled}
+                        onChange={(event) => setIndicators({ ...indicators, zones: { ...indicators.zones, enabled: event.target.checked } })}
+                      />
+                      <span>Jeremy S/D</span>
+                    </label>
+                    <button type="button" className="ghost icon-mini" aria-label="Jeremy S/D settings" onClick={() => setZonesOpen(true)}>
+                      Set
+                    </button>
+                  </div>
                 </div>
                 <CustomIndicatorList {...customListProps} />
               </div>
@@ -1295,6 +1328,19 @@ export function ChartApp() {
               Body %
             </label>
             <button type="button" className="ghost icon-mini" aria-label="Body % settings" onClick={() => setBodyOpen(true)}>
+              Set
+            </button>
+          </span>
+          <span className="check">
+            <label>
+              <input
+                type="checkbox"
+                checked={indicators.zones.enabled}
+                onChange={(event) => setIndicators({ ...indicators, zones: { ...indicators.zones, enabled: event.target.checked } })}
+              />
+              S/D
+            </label>
+            <button type="button" className="ghost icon-mini" aria-label="Jeremy S/D settings" onClick={() => setZonesOpen(true)}>
               Set
             </button>
           </span>
@@ -1363,6 +1409,7 @@ export function ChartApp() {
               ema={lines.ema}
               rsi={indicators.rsi ? lines.rsi : null}
               bodyHighlight={indicators.body}
+              jeremyZones={indicators.zones}
               alerts={alerts.filter((alert) => alert.symbol === symbol)}
               symbol={symbol}
               resetKey={`${symbol}:${interval}:${resetN}`}
@@ -1436,6 +1483,7 @@ export function ChartApp() {
               ...(indicators.ema ? [{ id: "ema", label: `EMA ${indicators.emaLength}`, onRemove: () => toggleIndicator("ema", false) }] : []),
               ...(indicators.rsi ? [{ id: "rsi", label: `RSI ${indicators.rsiLength}`, onRemove: () => toggleIndicator("rsi", false) }] : []),
               ...(indicators.body.enabled ? [{ id: "body", label: "Body %", onRemove: () => toggleIndicator("body", false) }] : []),
+              ...(indicators.zones.enabled ? [{ id: "zones", label: "S/D", onRemove: () => toggleIndicator("zones", false) }] : []),
             ]}
             customLegend={customIndicators.filter((item) => item.enabled).map((item) => ({
               id: String(item.id),
@@ -1535,6 +1583,13 @@ export function ChartApp() {
             onClose={() => setBodyOpen(false)}
           />
         ) : null}
+        {zonesOpen ? (
+          <JeremyZonesDialog
+            prefs={indicators.zones}
+            onChange={(zones) => setIndicators({ ...indicators, zones })}
+            onClose={() => setZonesOpen(false)}
+          />
+        ) : null}
         {sheet === "symbol" ? (
           <SymbolSheet
             symbols={SYMBOLS}
@@ -1568,6 +1623,10 @@ export function ChartApp() {
             onBody={() => {
               setSheet(null);
               setBodyOpen(true);
+            }}
+            onZones={() => {
+              setSheet(null);
+              setZonesOpen(true);
             }}
             onClose={() => setSheet(null)}
             custom={customListProps}
