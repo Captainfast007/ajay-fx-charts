@@ -8,7 +8,7 @@ Personal forex desk for one trader in India. Candlesticks are in IST, alerts are
 - Candlesticks via [TradingView Lightweight Charts](https://tradingview.github.io/lightweight-charts/). Volume is drawn when the source actually has it (spot FX from these feeds usually does not).
 - Timeframes: `1m`, `5m`, `15m`, `1h`, `4h`, `1D`, plus anything you type: `3m`, `7m`, `45m`, `2h`, `3h`, `6h`, `2D`, `1W`. Favourites and the last chart are saved on the server.
 - Crosshair OHLC, zoom, scroll, dark theme, times in `Asia/Kolkata`.
-- SMA, EMA (editable length), and RSI.
+- SMA, EMA (editable length), RSI, and Jeremy Seydler Supply & Demand Zones (V8 engine, Daily/4H rules).
 - Horizontal alert lines. Type a level or click the chart, then drag the line to change it. Crossing up, down, or either. Fire once, or every time the price crosses again.
 - Alerts are evaluated on the server from the latest price, not from the chart timeframe. A fired alert is stored, shown in History, and can raise a browser notification.
 - `GET /api/alerts/fired?since=ISO` for another system to forward alerts to chat.

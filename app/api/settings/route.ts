@@ -2,7 +2,15 @@ import { NextResponse } from "next/server";
 import { getStore } from "@/lib/db";
 import { parseInterval, formatInterval } from "@/lib/intervals";
 import { normalizePair } from "@/lib/pairs";
-import { DEFAULT_BODY_RANGES, DEFAULT_FAVOURITES, DEFAULT_INDICATORS, type BodyRange, type IndicatorPrefs } from "@/lib/types";
+import {
+  DEFAULT_BODY_RANGES,
+  DEFAULT_FAVOURITES,
+  DEFAULT_INDICATORS,
+  DEFAULT_JEREMY_ZONES,
+  type BodyRange,
+  type IndicatorPrefs,
+  type JeremyZonePrefs,
+} from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -102,7 +110,45 @@ function sanitizeIndicators(value: unknown): IndicatorPrefs | null {
     emaLength: clamp(raw.emaLength, 20),
     rsiLength: clamp(raw.rsiLength, 14),
     body: sanitizeBody(raw.body),
+    zones: sanitizeZones(raw.zones),
   };
+}
+
+function sanitizeZones(value: unknown): JeremyZonePrefs {
+  const fallback = DEFAULT_JEREMY_ZONES;
+  if (!value || typeof value !== "object") return fallback;
+  const raw = value as Partial<JeremyZonePrefs>;
+  const minBase = clampInt(raw.minBase, 1, 8, fallback.minBase);
+  const maxBase = Math.max(minBase, clampInt(raw.maxBase, 1, 8, fallback.maxBase));
+  return {
+    enabled: Boolean(raw.enabled),
+    proximalType: raw.proximalType === "wider" ? "wider" : "preferred",
+    baseBodyMax: clampNum(raw.baseBodyMax, 1, 80, fallback.baseBodyMax),
+    minBase,
+    maxBase,
+    legBodyMin: clampNum(raw.legBodyMin, 50, 95, fallback.legBodyMin),
+    allowTwoCandle: Boolean(raw.allowTwoCandle),
+    compareBase: raw.compareBase !== false,
+    baseMult: clampNum(raw.baseMult, 0.5, 10, fallback.baseMult),
+    highlightExplosive: raw.highlightExplosive !== false,
+    require3R: raw.require3R !== false,
+    departureR: clampNum(raw.departureR, 0.5, 10, fallback.departureR),
+    showFreshOnly: raw.showFreshOnly !== false,
+    nDemand: clampInt(raw.nDemand, 0, 50, fallback.nDemand),
+    nSupply: clampInt(raw.nSupply, 0, 50, fallback.nSupply),
+  };
+}
+
+function clampInt(value: unknown, min: number, max: number, fallback: number): number {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < min || n > max) return fallback;
+  return n;
+}
+
+function clampNum(value: unknown, min: number, max: number, fallback: number): number {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < min || n > max) return fallback;
+  return n;
 }
 
 function sanitizeBody(value: unknown): IndicatorPrefs["body"] {

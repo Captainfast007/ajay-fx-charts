@@ -339,6 +339,18 @@ body.is-resizing { cursor: col-resize; user-select: none; }
   padding: 6px 8px;
 }
 .body-range input[type="color"] { width: 42px; height: 32px; padding: 0; border: 0; background: transparent; }
+.zones-modal { width: min(520px, 100%); }
+.zones-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.zones-field { display: flex; flex-direction: column; gap: 4px; color: var(--faint); font-size: 11px; }
+.zones-field input, .zones-field select {
+  width: 100%;
+  background: #0e131a;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 8px;
+  color: inherit;
+}
+.zones-toggle { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
 .stage:fullscreen,
 .stage:-webkit-full-screen {
   width: 100%;
