@@ -200,6 +200,31 @@ describe("Jeremy Seydler supply and demand zones", () => {
     expect(detectJeremyZones([legIn, ...tightOld, ...wideRecent, midLeg], prefs({ maxAvgBaseBars: 6 })).zones).toHaveLength(1);
   });
 
+  it("treats body size up to 50% of range as a base by default", () => {
+    expect(DEFAULT_JEREMY_ZONES.baseBodyMax).toBe(50);
+
+    // 45% body is a base at the 50% default, so the following explosive candle can form a zone.
+    const asBase = detectJeremyZones(
+      [bar(1, 1.0, 1.085, 0.995, 1.08), bar(2, 1.08, 1.09, 1.07, 1.089), bar(3, 1.089, 1.17, 1.088, 1.168)],
+      prefs(),
+    );
+    expect(asBase.zones).toHaveLength(1);
+
+    // The same 45% candle is not a base when the max is still 40%.
+    const oldCap = detectJeremyZones(
+      [bar(1, 1.0, 1.085, 0.995, 1.08), bar(2, 1.08, 1.09, 1.07, 1.089), bar(3, 1.089, 1.17, 1.088, 1.168)],
+      prefs({ baseBodyMax: 40 }),
+    );
+    expect(oldCap.zones).toHaveLength(0);
+
+    // 55% body is neither a base nor an explosive leg-out.
+    const notBase = detectJeremyZones(
+      [bar(1, 1.0, 1.085, 0.995, 1.08), bar(2, 1.08, 1.09, 1.07, 1.091), bar(3, 1.091, 1.17, 1.09, 1.168)],
+      prefs(),
+    );
+    expect(notBase.zones).toHaveLength(0);
+  });
+
   it("does not paint white when explosive highlighting is off", () => {
     const result = detectJeremyZones(rbr(), prefs({ highlightExplosive: false }));
     expect(result.barColors.every((color) => color == null)).toBe(true);

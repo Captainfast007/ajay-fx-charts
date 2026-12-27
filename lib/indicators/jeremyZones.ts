@@ -54,7 +54,7 @@ function clampPrefs(prefs: JeremyZonePrefs): JeremyZonePrefs {
     ...prefs,
     minBase,
     maxBase,
-    baseBodyMax: clampNum(prefs.baseBodyMax, 1, 80, 40),
+    baseBodyMax: clampNum(prefs.baseBodyMax, 1, 80, 50),
     legBodyMin: clampNum(prefs.legBodyMin, 50, 95, 70),
     baseMult: clampNum(prefs.baseMult, 0.5, 10, 2),
     maxAvgBaseBars: Math.max(1, Math.min(12, Math.trunc(prefs.maxAvgBaseBars) || 4)),

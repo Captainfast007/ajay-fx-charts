@@ -105,7 +105,7 @@ export const DEFAULT_BODY_RANGES: [BodyRange, BodyRange, BodyRange] = [
 export const DEFAULT_JEREMY_ZONES: JeremyZonePrefs = {
   enabled: false,
   proximalType: "preferred",
-  baseBodyMax: 40,
+  baseBodyMax: 50,
   minBase: 1,
   maxBase: 8,
   legBodyMin: 70,
