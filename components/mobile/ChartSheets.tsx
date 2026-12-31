@@ -305,7 +305,7 @@ export function TimeframeSheet({
   );
 }
 
-export type IndicatorKey = "sma" | "ema" | "rsi" | "body" | "zones";
+export type IndicatorKey = "sma" | "ema" | "rsi" | "body" | "zones" | "hurst";
 
 export function IndicatorsSheet({
   indicators,
@@ -313,6 +313,7 @@ export function IndicatorsSheet({
   onLength,
   onBody,
   onZones,
+  onHurst,
   onClose,
   custom,
 }: {
@@ -321,6 +322,7 @@ export function IndicatorsSheet({
   onLength: (key: "sma" | "ema" | "rsi", length: number) => void;
   onBody: () => void;
   onZones: () => void;
+  onHurst: () => void;
   onClose: () => void;
   /** Custom indicators section (M4B). Omitted = built-ins only. */
   custom?: CustomIndicatorListProps;
@@ -334,6 +336,7 @@ export function IndicatorsSheet({
   ].filter((row) => !needle || row.label.toLowerCase().includes(needle) || row.short.toLowerCase().includes(needle));
   const showBody = !needle || "body highlighter candle %".includes(needle);
   const showZones = !needle || "jeremy seydler supply demand zones s/d".includes(needle);
+  const showHurst = !needle || "hurst trend filter exponent".includes(needle);
 
   return (
     <Sheet title="Indicators" onClose={onClose}>
@@ -354,7 +357,7 @@ export function IndicatorsSheet({
         ) : null}
       </div>
 
-      {rows.length > 0 || showBody || showZones ? (
+      {rows.length > 0 || showBody || showZones || showHurst ? (
         <>
           <div className="m-sec-label">Built-in</div>
           <div className="m-list">
@@ -391,6 +394,22 @@ export function IndicatorsSheet({
                 </div>
                 <button type="button" className="m-chip" onClick={onZones}>
                   Rules
+                </button>
+              </div>
+            ) : null}
+            {showHurst ? (
+              <div className="m-row">
+                <div className="m-ind-meta">
+                  <IndicatorLineGlyph />
+                  <Switch
+                    label="Hurst"
+                    sub="Trend filter"
+                    checked={indicators.hurst.enabled}
+                    onChange={(on) => onToggle("hurst", on)}
+                  />
+                </div>
+                <button type="button" className="m-chip" onClick={onHurst}>
+                  Set
                 </button>
               </div>
             ) : null}

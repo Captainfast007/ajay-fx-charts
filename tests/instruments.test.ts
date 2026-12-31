@@ -17,8 +17,9 @@ import type { Quote } from "@/lib/types";
 const ADDED = ["US100", "US500", "US30", "US2000", "XAUUSD", "XAGUSD", "XPTUSD", "BTCUSD", "ETHUSD"];
 
 describe("instrument catalog", () => {
-  it("keeps the 21 forex pairs and adds indices, metals, and crypto", () => {
-    expect(PAIRS).toHaveLength(21);
+  it("keeps the forex pairs and adds indices, metals, and crypto", () => {
+    expect(PAIRS).toHaveLength(22);
+    expect(PAIRS).toContain("USDCAD");
     expect(SYMBOLS.slice(0, PAIRS.length)).toEqual([...PAIRS]);
     expect(SYMBOLS.slice(PAIRS.length)).toEqual(ADDED);
   });

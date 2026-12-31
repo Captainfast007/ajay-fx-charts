@@ -6,8 +6,10 @@ import {
   DEFAULT_BODY_RANGES,
   DEFAULT_FAVOURITES,
   DEFAULT_INDICATORS,
+  DEFAULT_HURST,
   DEFAULT_JEREMY_ZONES,
   type BodyRange,
+  type HurstPrefs,
   type IndicatorPrefs,
   type JeremyZonePrefs,
 } from "@/lib/types";
@@ -111,6 +113,27 @@ function sanitizeIndicators(value: unknown): IndicatorPrefs | null {
     rsiLength: clamp(raw.rsiLength, 14),
     body: sanitizeBody(raw.body),
     zones: sanitizeZones(raw.zones),
+    hurst: sanitizeHurst(raw.hurst),
+  };
+}
+
+function sanitizeHurst(value: unknown): HurstPrefs {
+  const fallback = DEFAULT_HURST;
+  if (!value || typeof value !== "object") return fallback;
+  const raw = value as Partial<HurstPrefs>;
+  let upper = clampNum(raw.upper, 0.51, 0.9, fallback.upper);
+  let lower = clampNum(raw.lower, 0.1, 0.49, fallback.lower);
+  if (lower >= upper) {
+    lower = fallback.lower;
+    upper = fallback.upper;
+  }
+  return {
+    enabled: Boolean(raw.enabled),
+    lookback: clampInt(raw.lookback, 50, 1000, fallback.lookback),
+    smoothing: clampInt(raw.smoothing, 1, 50, fallback.smoothing),
+    upper,
+    lower,
+    emaCheck: raw.emaCheck !== false,
   };
 }
 

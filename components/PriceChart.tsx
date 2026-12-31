@@ -36,6 +36,7 @@ import { hitTestDrawings, magnetPrice, nearestAlertLine } from "@/lib/drawings/g
 import type { Drawing, DrawingKind, DrawingPoint } from "@/lib/drawings/model";
 import { bodyBarColor } from "@/lib/bodyHighlighter";
 import { detectJeremyZones, jeremyBarColorMap } from "@/lib/indicators/jeremyZones";
+import { hurstRegime, hurstSeries, latestHurstVerdict } from "@/lib/indicators/hurst";
 import { CustomZonesPrimitive } from "@/lib/indicators/customZonesPrimitive";
 import { formatIst, formatIstTick } from "@/lib/format";
 import type { LinePoint } from "@/lib/indicators";
@@ -44,7 +45,7 @@ import { createCustomState, syncCustom, type CustomState } from "@/lib/indicator
 import type { CustomIndicator } from "@/lib/indicators/types";
 import { useCustomIndicators } from "@/lib/indicators/useCustomIndicators";
 import { formatPrice, priceDigits, priceMinMove } from "@/lib/pairs";
-import type { Alert, BodyHighlighterPrefs, Candle, JeremyZonePrefs } from "@/lib/types";
+import type { Alert, BodyHighlighterPrefs, Candle, HurstPrefs, JeremyZonePrefs } from "@/lib/types";
 import { applyTickToCandle, type LiveTick } from "@/lib/live/twelveDataWs";
 
 type Props = {
@@ -54,6 +55,7 @@ type Props = {
   rsi: LinePoint[] | null;
   bodyHighlight: BodyHighlighterPrefs;
   jeremyZones: JeremyZonePrefs;
+  hurst: HurstPrefs;
   alerts: Alert[];
   symbol: string;
   resetKey: string;
@@ -100,6 +102,10 @@ type ChartApi = {
   sma: ISeriesApi<"Line">;
   ema: ISeriesApi<"Line">;
   rsi: ISeriesApi<"Line"> | null;
+  hurstUp: ISeriesApi<"Line"> | null;
+  hurstDown: ISeriesApi<"Line"> | null;
+  hurstFlat: ISeriesApi<"Line"> | null;
+  hurstGuide: ISeriesApi<"Line"> | null;
   lines: Map<number, IPriceLine>;
   primitive: DrawingPrimitive;
   custom: CustomState;
@@ -217,7 +223,45 @@ export function PriceChart(props: Props) {
     candles.attachPrimitive(primitive);
     const zones = new CustomZonesPrimitive();
     candles.attachPrimitive(zones);
-    const api: ChartApi = { chart, candles, volume, sma, ema, rsi, lines: new Map(), primitive, custom: createCustomState(), zones };
+    let hurstUp: ISeriesApi<"Line"> | null = null;
+    let hurstDown: ISeriesApi<"Line"> | null = null;
+    let hurstFlat: ISeriesApi<"Line"> | null = null;
+    let hurstGuide: ISeriesApi<"Line"> | null = null;
+    if (props.hurst.enabled) {
+      const pane = props.rsi ? 2 : 1;
+      const hurstOpts = {
+        lineWidth: 2 as const,
+        priceLineVisible: false,
+        lastValueVisible: true,
+        priceFormat: { type: "price" as const, precision: 2, minMove: 0.01 },
+        autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
+          const base = original();
+          const minValue = Math.min(base?.priceRange.minValue ?? props.hurst.lower, props.hurst.lower, 0.5);
+          const maxValue = Math.max(base?.priceRange.maxValue ?? props.hurst.upper, props.hurst.upper, 0.5);
+          return { priceRange: { minValue, maxValue } };
+        },
+      };
+      hurstGuide = chart.addSeries(LineSeries, { ...hurstOpts, color: "rgba(0,0,0,0)", lastValueVisible: false, crosshairMarkerVisible: false }, pane);
+      hurstUp = chart.addSeries(LineSeries, { ...hurstOpts, color: "#26a69a" }, pane);
+      hurstDown = chart.addSeries(LineSeries, { ...hurstOpts, color: "#ef5350" }, pane);
+      hurstFlat = chart.addSeries(LineSeries, { ...hurstOpts, color: "#9aa0a6" }, pane);
+      const levels = [
+        { price: props.hurst.lower, title: props.hurst.lower.toFixed(2) },
+        { price: 0.5, title: "0.50" },
+        { price: props.hurst.upper, title: props.hurst.upper.toFixed(2) },
+      ];
+      for (const level of levels) {
+        hurstGuide.createPriceLine({
+          price: level.price,
+          color: "#787b86",
+          lineWidth: 1,
+          lineStyle: LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: level.title,
+        });
+      }
+    }
+    const api: ChartApi = { chart, candles, volume, sma, ema, rsi, hurstUp, hurstDown, hurstFlat, hurstGuide, lines: new Map(), primitive, custom: createCustomState(), zones };
     apiRef.current = api;
     prevRef.current = null;
 
@@ -653,7 +697,7 @@ export function PriceChart(props: Props) {
     };
     // Recreate when the symbol precision or the RSI pane changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.symbol, props.rsi != null]);
+  }, [props.symbol, props.rsi != null, props.hurst.enabled, props.hurst.lower, props.hurst.upper]);
 
   // Desktop grid toggle (the chart is created with hidden grid lines).
   useEffect(() => {
@@ -734,6 +778,34 @@ export function PriceChart(props: Props) {
     api.sma.setData(sma.map((point) => ({ time: point.time as UTCTimestamp, value: point.value })));
     api.ema.setData(ema.map((point) => ({ time: point.time as UTCTimestamp, value: point.value })));
     api.rsi?.setData((rsi ?? []).map((point) => ({ time: point.time as UTCTimestamp, value: point.value })));
+    if (api.hurstUp && api.hurstDown && api.hurstFlat && api.hurstGuide) {
+      const values = props.hurst.enabled ? hurstSeries(candles, props.hurst) : [];
+      const up: { time: UTCTimestamp; value?: number }[] = [];
+      const down: { time: UTCTimestamp; value?: number }[] = [];
+      const flat: { time: UTCTimestamp; value?: number }[] = [];
+      for (let i = 0; i < candles.length; i++) {
+        const time = candles[i].time as UTCTimestamp;
+        const value = values[i];
+        if (value == null || !Number.isFinite(value)) {
+          up.push({ time });
+          down.push({ time });
+          flat.push({ time });
+          continue;
+        }
+        const regime = hurstRegime(value, props.hurst);
+        up.push(regime === "trending" ? { time, value } : { time });
+        down.push(regime === "mean-reverting" ? { time, value } : { time });
+        flat.push(regime === "random" ? { time, value } : { time });
+      }
+      api.hurstGuide.setData(candles.map((candle, i) => {
+        const value = values[i];
+        const time = candle.time as UTCTimestamp;
+        return value == null || !Number.isFinite(value) ? { time } : { time, value };
+      }));
+      api.hurstUp.setData(up);
+      api.hurstDown.setData(down);
+      api.hurstFlat.setData(flat);
+    }
     syncLines(api, alerts, symbol);
     const held = alertDragRef.current ?? pendingRef.current;
     if (held) placeLine(api, alerts, symbol, held.id, held.price);
@@ -770,13 +842,13 @@ export function PriceChart(props: Props) {
       liveBarRef.current = null;
     }
     api.primitive.redraw();
-  }, [props.candles, props.sma, props.ema, props.rsi, props.alerts, props.resetKey, props.symbol, props.bodyHighlight, customBarColors, jeremy, jeremyBarColors]);
+  }, [props.candles, props.sma, props.ema, props.rsi, props.alerts, props.resetKey, props.symbol, props.bodyHighlight, props.hurst, customBarColors, jeremy, jeremyBarColors]);
 
   useEffect(() => {
     const api = apiRef.current;
     if (!api) return;
     try {
-      syncCustom(api.custom, api.chart, api.candles, api.rsi != null, customItems);
+      syncCustom(api.custom, api.chart, api.candles, (api.rsi ? 1 : 0) + (api.hurstGuide ? 1 : 0), customItems);
     } catch (error) {
       // A broken custom indicator must never take the chart down.
       console.error("Custom indicator render failed", error);
@@ -820,6 +892,7 @@ export function PriceChart(props: Props) {
   return (
     <div ref={rootRef} className={panLocked ? "chart chart-locked" : "chart"}>
       <div ref={hostRef} className="chart-canvas" />
+      {props.hurst.enabled ? <HurstBadge candles={props.candles} prefs={props.hurst} /> : null}
       <div className="draw-overlay" data-active={panLocked ? "true" : "false"} aria-hidden="true" />
       {pending && moved ? (
         <div className="alert-move" style={{ left: pending.x, top: pending.y }} role="dialog" aria-label="Move alert">
@@ -876,6 +949,15 @@ function lineOptions(alert: Alert, symbol: string) {
     axisLabelTextColor: "",
     hitTestTolerance: 6,
   };
+}
+
+function HurstBadge({ candles, prefs }: { candles: Candle[]; prefs: HurstPrefs }) {
+  const verdict = latestHurstVerdict(candles, prefs);
+  return (
+    <div className="hurst-badge" data-regime={verdict.regime ?? "warmup"} role="status">
+      {verdict.text}
+    </div>
+  );
 }
 
 function guide(price: number) {

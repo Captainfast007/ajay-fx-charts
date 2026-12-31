@@ -7,6 +7,7 @@ export const PAIRS = [
   "NZDUSD",
   "USDJPY",
   "USDCHF",
+  "USDCAD",
   "EURGBP",
   "EURJPY",
   "GBPJPY",
