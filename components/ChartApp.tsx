@@ -5,6 +5,7 @@ import { AlertList } from "@/components/AlertList";
 import { AlertPanel } from "@/components/AlertPanel";
 import { BodyHighlighterDialog } from "@/components/BodyHighlighterDialog";
 import { JeremyZonesDialog } from "@/components/JeremyZonesDialog";
+import { HurstDialog } from "@/components/HurstDialog";
 import { DrawingToolbar } from "@/components/drawings/DrawingToolbar";
 import { ExplorePanel } from "@/components/ExplorePanel";
 import { DesktopBottomBar } from "@/components/desktop/DesktopBottomBar";
@@ -101,6 +102,7 @@ export function ChartApp() {
   const [indicators, setIndicators] = useState<IndicatorPrefs>(DEFAULT_INDICATORS);
   const [bodyOpen, setBodyOpen] = useState(false);
   const [zonesOpen, setZonesOpen] = useState(false);
+  const [hurstOpen, setHurstOpen] = useState(false);
   // Desktop (>= 768px) view overlay; separate from the mobile `tab`.
   const [deskView, setDeskView] = useState<DesktopView>("chart");
   const [webhookUrl, setWebhookUrl] = useState("");
@@ -231,6 +233,7 @@ export function ChartApp() {
         ...(settings.indicators || {}),
         body: settings.indicators?.body ?? DEFAULT_INDICATORS.body,
         zones: { ...DEFAULT_INDICATORS.zones, ...(settings.indicators?.zones ?? {}) },
+        hurst: { ...DEFAULT_INDICATORS.hurst, ...(settings.indicators?.hurst ?? {}) },
       });
       setWebhookUrl(settings.webhookUrl || "");
       setReady(true);
@@ -625,6 +628,7 @@ export function ChartApp() {
     ...(indicators.rsi ? [`RSI ${indicators.rsiLength}`] : []),
     ...(indicators.body.enabled ? ["Body %"] : []),
     ...(indicators.zones.enabled ? ["S/D"] : []),
+    ...(indicators.hurst.enabled ? ["Hurst"] : []),
   ];
   const ohlc = crosshair
     ? {
@@ -674,6 +678,17 @@ export function ChartApp() {
             onToggleVisible: () => toggleIndicator("zones", false),
             onSettings: () => setZonesOpen(true),
             onRemove: () => toggleIndicator("zones", false),
+          },
+        ]
+      : []),
+    ...(indicators.hurst.enabled
+      ? [
+          {
+            key: "hurst",
+            label: "Hurst",
+            onToggleVisible: () => toggleIndicator("hurst", false),
+            onSettings: () => setHurstOpen(true),
+            onRemove: () => toggleIndicator("hurst", false),
           },
         ]
       : []),
@@ -773,6 +788,7 @@ export function ChartApp() {
   function toggleIndicator(key: IndicatorKey, on: boolean) {
     if (key === "body") setIndicators({ ...indicators, body: { ...indicators.body, enabled: on } });
     else if (key === "zones") setIndicators({ ...indicators, zones: { ...indicators.zones, enabled: on } });
+    else if (key === "hurst") setIndicators({ ...indicators, hurst: { ...indicators.hurst, enabled: on } });
     else if (key === "sma") setIndicators({ ...indicators, sma: on });
     else if (key === "ema") setIndicators({ ...indicators, ema: on });
     else setIndicators({ ...indicators, rsi: on });
@@ -1087,7 +1103,7 @@ export function ChartApp() {
   // consumed in a fixed order (popover -> alert placement -> overlay) before the
   // pseudo-fullscreen handler sees it (that one skips defaultPrevented events).
   const shortcutRef = useRef({ blocked: false, placeArmed: false, deskView: "chart" as DesktopView, cancelPlace, toggleFullscreen });
-  shortcutRef.current = { blocked: Boolean(studio) || bodyOpen || zonesOpen || customPanelOpen, placeArmed, deskView, cancelPlace, toggleFullscreen };
+  shortcutRef.current = { blocked: Boolean(studio) || bodyOpen || zonesOpen || hurstOpen || customPanelOpen, placeArmed, deskView, cancelPlace, toggleFullscreen };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1267,6 +1283,19 @@ export function ChartApp() {
                       Set
                     </button>
                   </div>
+                  <div className="d-ind-row">
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={indicators.hurst.enabled}
+                        onChange={(event) => setIndicators({ ...indicators, hurst: { ...indicators.hurst, enabled: event.target.checked } })}
+                      />
+                      <span>Hurst</span>
+                    </label>
+                    <button type="button" className="ghost icon-mini" aria-label="Hurst settings" onClick={() => setHurstOpen(true)}>
+                      Set
+                    </button>
+                  </div>
                 </div>
                 <CustomIndicatorList {...customListProps} />
               </div>
@@ -1344,6 +1373,19 @@ export function ChartApp() {
               Set
             </button>
           </span>
+          <span className="check">
+            <label>
+              <input
+                type="checkbox"
+                checked={indicators.hurst.enabled}
+                onChange={(event) => setIndicators({ ...indicators, hurst: { ...indicators.hurst, enabled: event.target.checked } })}
+              />
+              Hurst
+            </label>
+            <button type="button" className="ghost icon-mini" aria-label="Hurst settings" onClick={() => setHurstOpen(true)}>
+              Set
+            </button>
+          </span>
           <button type="button" className="ghost pine-toolbar-btn" onClick={() => setCustomPanelOpen(true)}>
             + Pine
           </button>
@@ -1410,6 +1452,7 @@ export function ChartApp() {
               rsi={indicators.rsi ? lines.rsi : null}
               bodyHighlight={indicators.body}
               jeremyZones={indicators.zones}
+              hurst={indicators.hurst}
               alerts={alerts.filter((alert) => alert.symbol === symbol)}
               symbol={symbol}
               resetKey={`${symbol}:${interval}:${resetN}`}
@@ -1484,6 +1527,7 @@ export function ChartApp() {
               ...(indicators.rsi ? [{ id: "rsi", label: `RSI ${indicators.rsiLength}`, onRemove: () => toggleIndicator("rsi", false) }] : []),
               ...(indicators.body.enabled ? [{ id: "body", label: "Body %", onRemove: () => toggleIndicator("body", false) }] : []),
               ...(indicators.zones.enabled ? [{ id: "zones", label: "S/D", onRemove: () => toggleIndicator("zones", false) }] : []),
+              ...(indicators.hurst.enabled ? [{ id: "hurst", label: "Hurst", onRemove: () => toggleIndicator("hurst", false) }] : []),
             ]}
             customLegend={customIndicators.filter((item) => item.enabled).map((item) => ({
               id: String(item.id),
@@ -1590,6 +1634,13 @@ export function ChartApp() {
             onClose={() => setZonesOpen(false)}
           />
         ) : null}
+        {hurstOpen ? (
+          <HurstDialog
+            prefs={indicators.hurst}
+            onChange={(hurst) => setIndicators({ ...indicators, hurst })}
+            onClose={() => setHurstOpen(false)}
+          />
+        ) : null}
         {sheet === "symbol" ? (
           <SymbolSheet
             symbols={SYMBOLS}
@@ -1627,6 +1678,10 @@ export function ChartApp() {
             onZones={() => {
               setSheet(null);
               setZonesOpen(true);
+            }}
+            onHurst={() => {
+              setSheet(null);
+              setHurstOpen(true);
             }}
             onClose={() => setSheet(null)}
             custom={customListProps}

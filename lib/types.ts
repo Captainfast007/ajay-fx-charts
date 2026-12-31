@@ -82,6 +82,15 @@ export type JeremyZonePrefs = {
   nSupply: number;
 };
 
+export type HurstPrefs = {
+  enabled: boolean;
+  lookback: number;
+  smoothing: number;
+  upper: number;
+  lower: number;
+  emaCheck: boolean;
+};
+
 export type IndicatorPrefs = {
   sma: boolean;
   smaLength: number;
@@ -91,6 +100,7 @@ export type IndicatorPrefs = {
   rsiLength: number;
   body: BodyHighlighterPrefs;
   zones: JeremyZonePrefs;
+  hurst: HurstPrefs;
 };
 
 export const DEFAULT_FAVOURITES = ["1m", "5m", "15m", "1h", "4h", "1D"];
@@ -121,6 +131,15 @@ export const DEFAULT_JEREMY_ZONES: JeremyZonePrefs = {
   nSupply: 5,
 };
 
+export const DEFAULT_HURST: HurstPrefs = {
+  enabled: false,
+  lookback: 200,
+  smoothing: 1,
+  upper: 0.55,
+  lower: 0.45,
+  emaCheck: true,
+};
+
 export const DEFAULT_INDICATORS: IndicatorPrefs = {
   sma: false,
   smaLength: 20,
@@ -130,4 +149,5 @@ export const DEFAULT_INDICATORS: IndicatorPrefs = {
   rsiLength: 14,
   body: { enabled: false, ranges: DEFAULT_BODY_RANGES },
   zones: DEFAULT_JEREMY_ZONES,
+  hurst: DEFAULT_HURST,
 };

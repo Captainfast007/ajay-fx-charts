@@ -167,13 +167,14 @@ export function syncCustom(
   state: CustomState,
   chart: IChartApi,
   candleSeries: ISeriesApi<"Candlestick", Time>,
-  hasRsiPane: boolean,
+  builtInSubPanes: boolean | number,
   items: RenderItem[],
 ): void {
   // Nothing requested and nothing drawn yet: leave the chart untouched.
   if (!items.length && !state.series.size && !state.hlines.size && !state.markers && !state.zones) return;
   const { specs, hlines } = buildSpecs(items);
-  const base = hasRsiPane ? 2 : 1;
+  const extra = typeof builtInSubPanes === "number" ? builtInSubPanes : builtInSubPanes ? 1 : 0;
+  const base = 1 + extra;
   const subKeys = subPaneKeys(items);
   for (const spec of specs) {
     if (spec.pane === "sub" && !subKeys.includes(spec.key)) subKeys.push(spec.key);
